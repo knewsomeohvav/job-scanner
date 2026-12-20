@@ -33,6 +33,19 @@ vm.runInContext(code, ctx);
   assert.strictEqual(J.normalizeMac('0010.7faa.bbcc'), '00:10:7F:AA:BB:CC');
   assert.strictEqual(J.normalizeMac('X00107FAABBCCD'), null);
   assert.strictEqual(J.normalizeMac('hello'), null);
+  // QR codes holding several MACs (Sony label: Ethernet, Wi-Fi, Bluetooth)
+  const sonyQR = 'FW-55BZ30P UCF,4000961,58:18:62:2C:DE:73,C4:13:75:AE:24:55,C4:13:75:AE:24:56,B0000BA76033,06/26,F12703600';
+  assert.deepStrictEqual(Array.from(J.allMacs(sonyQR)), ['58:18:62:2C:DE:73', 'C4:13:75:AE:24:55', 'C4:13:75:AE:24:56'], 'all MACs, not the 12-hex B0000BA76033');
+  assert.strictEqual(J.normalizeMac(sonyQR), '58:18:62:2C:DE:73');
+  assert.deepStrictEqual(Array.from(J.allMacs('00107FAABBCC')), ['00:10:7F:AA:BB:CC'], 'bare MAC still read');
+  assert.deepStrictEqual(Array.from(J.allMacs('hello')), []);
+  // while scanning for a MAC, other barcodes on the label are skipped
+  assert.strictEqual(J.MAC_ACCEPT(sonyQR, 'QR_CODE'), true);
+  assert.strictEqual(J.MAC_ACCEPT('00107FAABBCC', 'CODE_128'), true);
+  assert.notStrictEqual(J.MAC_ACCEPT('027242933743', 'UPC_A'), true, 'UPC skipped');
+  assert.notStrictEqual(J.MAC_ACCEPT('4548736173194', 'EAN_13'), true, 'EAN skipped');
+  assert.notStrictEqual(J.MAC_ACCEPT('P-12703600-1', 'CODE_128'), true, 'part number skipped');
+  assert.notStrictEqual(J.MAC_ACCEPT('S01-4000961-6', 'CODE_128'), true, 'serial skipped');
   // product barcode detection
   assert.ok(J.looksLikeProductCode('012345678905', 'UPC_A'));
   assert.ok(J.looksLikeProductCode('012345678905', ''));

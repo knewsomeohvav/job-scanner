@@ -58,6 +58,8 @@
   .scanner { position:fixed; inset:0; background:#000; z-index:30; display:flex; flex-direction:column; }
   .scanner #reader { flex:1; width:100%; }
   .scanner .bar { padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; background:#000; }
+  .scanner .skipped { margin-top:8px; display:flex; gap:10px; align-items:center; justify-content:center; font-size:14px; color:#fdb022; }
+  .scanner .skipped button { flex:none; font-size:14px; font-weight:600; padding:6px 12px; border-radius:8px; border:none; background:#fff; color:#101828; }
   .scanner .hint { color:#fff; text-align:center; padding:calc(14px + env(safe-area-inset-top)) 16px 8px; font-size:15px; }
   .toggle { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border); border-radius:10px; margin-top:12px; font-weight:600; }
   .toggle input { width:24px; height:24px; }
@@ -300,7 +302,7 @@ function session() {
     '<button class="btn secondary" id="manual">Type an item # (sticker won\'t scan)</button>' +
     '<button class="btn" id="send" ' + (total ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
     '<button class="btn danger" id="del">Delete this job</button>';
-  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code)));
+  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code), { want: 'material sticker', accept: (c, f) => findMaterial(String(c).trim().replace(/\s+/g, ' ')) ? true : looksLikeProductCode(c, f) ? 'product barcode, not on the material sheet' : 'not on the material sheet' }));
   document.querySelectorAll('[data-l]').forEach(d => d.onclick = () => editLine(+d.dataset.l));
   $('manual').onclick = manualItem;
   $('send').onclick = sendJob;
@@ -444,6 +446,13 @@ function manualItem() {
 }
 
 // ---------- MAC ----------
+function allMacs(raw) {
+  const s = String(raw), fmt = h => h.replace(/[^0-9A-Fa-f]/g, '').toUpperCase().match(/.{2}/g).join(':');
+  let list = (s.match(/(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}/g) || []).map(fmt);
+  if (!list.length) { const one = normalizeMac(raw); if (one) list = [one]; }
+  return list.filter((m, i) => list.indexOf(m) === i);
+}
+const MAC_ACCEPT = (text, fmt) => looksLikeProductCode(text, fmt) ? 'product barcode, not a MAC' : allMacs(text).length ? true : 'not a MAC address';
 function normalizeMac(raw) {
   let s = String(raw).trim().replace(/^\s*MAC\s*(ADDRESS|ADDR)?\s*[:#=\-]?\s*/i, '');
   const hex = s.replace(/[^0-9A-Fa-f]/g, '');
@@ -483,13 +492,21 @@ function macSession(s) {
     if (prev !== s.devType) $('model').value = '';
     keep(); if (!s.devType) $('device').focus();
   };
-  const scanInto = id => () => { keep(); scan(code => { $(id).value = String(code).trim().replace(/\s+/g, ' '); keep(); toast((id === 'serial' ? 'Serial' : 'Model') + ' filled in'); }); };
+  const scanInto = id => () => {
+    keep();
+    const label = id === 'serial' ? 'Serial' : 'Model';
+    scan(async code => {
+      const v = await pickField(code, label);
+      if (v == null) return;
+      $(id).value = v; keep(); toast(label + ' filled in');
+    }, { want: label.toLowerCase() + ' barcode', accept: (c, f) => looksLikeProductCode(c, f) ? 'product barcode (UPC)' : id === 'model' && !/[A-Za-z]/.test(c) ? 'numbers only, not a model' : true });
+  };
   $('scanModel').onclick = scanInto('model'); $('scanSerial').onclick = scanInto('serial');
   setBottom('<button class="btn big" id="scanBtn">Scan MAC</button>', () => $('scanBtn').onclick = () => {
     keep();
     if (!s.room || !s.device) { toast('Fill in the location and device name first'); return; }
     const taken = s.lines.find(l => norm(l.device) === norm(s.device));
-    const go = () => scan((code, fmt) => macCode(code, fmt));
+    const go = () => scan((code, fmt) => macCode(code, fmt), { want: 'MAC address', accept: MAC_ACCEPT });
     if (!taken) return go();
     choose('Device name already used', '<b class="mono">' + esc(s.device) + '</b> is already on this job (' + esc(taken.room) + ', ' + esc(taken.mac) + ').',
       [{ label: 'Use it anyway', cls: 'secondary', value: 'go' }, { label: 'Cancel', value: null }]).then(v => { if (v) go(); });
@@ -502,21 +519,37 @@ function macSession(s) {
   });
   $('send').onclick = sendJob; $('del').onclick = deleteJob;
 }
+// A QR code can hold several values ("FW-55BZ30P UCF,4000961,58:18:...") : let the tech pick the one they want.
+async function pickField(code, label) {
+  const one = String(code).trim().replace(/\s+/g, ' ');
+  const parts = one.split(/\s*[,;|\t\n\r]+\s*/).filter(Boolean);
+  if (parts.length < 2) return one;
+  return choose('Which part is the ' + label.toLowerCase() + '?', 'That code holds several values. Tap the ' + label.toLowerCase() + '. You can edit it afterwards.',
+    parts.slice(0, 10).map(p => ({ label: p, cls: 'secondary', value: p })).concat([{ label: 'Cancel', cls: 'secondary', value: null }]));
+}
 // A 12-digit UPC is also 12 valid hex characters, so product barcodes need a second look.
 const looksLikeProductCode = (raw, fmt) => /UPC|EAN/i.test(fmt || '') || /^\d{12,13}$/.test(String(raw).trim());
 async function macCode(raw, fmt) {
   const s = cur(); let mac = normalizeMac(raw); let unverified = false;
+  const macs = allMacs(raw);
+  if (macs.length > 1) {
+    // e.g. a Sony QR code: model, serial, then Ethernet, Wi-Fi and Bluetooth MACs, in that order.
+    mac = await choose('This code has ' + macs.length + ' MAC addresses', 'Pick the one for how the device connects. The first is usually the wired (Ethernet) one. Check the printed label if it says MAC-E, MAC-W, MAC-B.',
+      macs.map((m, i) => ({ label: m + (i === 0 ? '  (1st, usually wired)' : i === 1 ? '  (2nd)' : i === 2 ? '  (3rd)' : ''), cls: i ? 'secondary' : '', value: m }))
+        .concat([{ label: 'Cancel', cls: 'secondary', value: null }]));
+    if (!mac) return;
+  } else if (macs.length === 1) mac = macs[0];
   if (mac && looksLikeProductCode(raw, fmt)) {
     const v = await choose('This looks like a product barcode', 'Scanned: <b class="mono">' + esc(raw) + '</b><br>That is probably the UPC on the box or label, not the MAC address.',
       [{ label: 'Scan again', value: 'again' }, { label: 'Keep it (marked Check)', cls: 'secondary', value: 'keep' }, { label: 'Cancel', cls: 'secondary', value: null }]);
-    if (v === 'again') return scan((c, f) => macCode(c, f));
+    if (v === 'again') return scan((c, f) => macCode(c, f), { want: 'MAC address', accept: MAC_ACCEPT });
     if (v !== 'keep') return;
     unverified = true;
   }
   if (!mac) {
     const v = await choose("That doesn't look like a MAC address", 'Scanned: <b class="mono">' + esc(raw) + '</b><br>It may be the serial or part number barcode next to it.',
       [{ label: 'Scan again', value: 'again' }, { label: 'Keep it anyway', cls: 'secondary', value: 'keep' }, { label: 'Cancel', cls: 'secondary', value: null }]);
-    if (v === 'again') return scan((c, f) => macCode(c, f));
+    if (v === 'again') return scan((c, f) => macCode(c, f), { want: 'MAC address', accept: MAC_ACCEPT });
     if (v !== 'keep') return;
     mac = String(raw).trim(); unverified = true;
   }
@@ -535,10 +568,15 @@ async function macCode(raw, fmt) {
 // ---------- scanning ----------
 let qr = null;
 const SCAN_FORMATS = () => { const F = Html5QrcodeSupportedFormats; return [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.EAN_13, F.UPC_A, F.ITF]; };
-function scan(onCode) {
+// opts.want: what's being scanned, for the hint (e.g. "MAC address").
+// opts.accept(text, fmt): true to take the code, or a short reason to skip it and keep scanning. Labels often
+// have several barcodes side by side, so codes that can't be what's wanted are passed over, with a "Use it" button.
+function scan(onCode, opts) {
+  opts = opts || {};
   if (typeof Html5Qrcode === 'undefined') { toast('Scanner did not load. Open the app once with internet, then try again.'); return; }
   const wrap = document.createElement('div'); wrap.className = 'scanner';
-  wrap.innerHTML = '<div class="hint">Point the camera at the barcode</div><div id="reader"></div>' +
+  wrap.innerHTML = '<div class="hint"><span id="scanHint">Fit only the ' + esc(opts.want || 'barcode') + ' inside the box</span>' +
+    '<div id="scanSkip" class="skipped" hidden><span id="scanSkipText"></span><button id="scanUse">Use it</button></div></div><div id="reader"></div>' +
     '<div class="bar"><button class="btn secondary" id="scanPhoto" style="margin:0">Take a photo instead</button><button class="btn secondary" id="scanCancel" style="margin:0">Cancel</button></div>';
   document.body.appendChild(wrap);
   let done = false;
@@ -547,15 +585,28 @@ function scan(onCode) {
   // Hide at once, but wait for the camera to finish starting before stopping it, or it can stay on after Cancel.
   const stop = async () => { wrap.style.display = 'none'; try { await starting; } catch (e) {} try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
   $('scanCancel').onclick = () => { done = true; stop(); };
+  let skipped = null;
+  $('scanUse').onclick = () => { if (!skipped || done) return; done = true; beep(); const k = skipped; stop().then(() => onCode(k.text, k.fmt)); };
   // Fallback: the phone's camera app takes a still photo, which is then read for a barcode.
   // Open the photo picker straight from the tap (iPhone ignores it otherwise), then turn off the live camera.
   $('scanPhoto').onclick = () => { done = true; scanPhoto(onCode); stop(); };
   starting = qr.start({ facingMode: 'environment' },
-    // The scan box is never smaller than the library's 50px minimum, even if the camera view is measured before it has a size.
-    { fps: 12, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.85)), height: Math.max(50, Math.floor(Math.min(h * 0.5, w * 0.6))) }) },
+    // A short, wide box, so it's easy to put just one barcode in it. Never under the library's 50px minimum,
+    // even if the camera view is measured before it has a size.
+    { fps: 12, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.8)), height: Math.max(50, Math.floor(Math.min(h * 0.3, w * 0.4))) }) },
     (text, result) => {
-      if (done) return; done = true; beep();
+      if (done) return;
       const fmt = result && result.result && result.result.format ? result.result.format.formatName : '';
+      const ok = opts.accept ? opts.accept(text, fmt) : true;
+      if (ok !== true) {
+        if (!skipped || skipped.text !== text) {
+          skipped = { text, fmt };
+          $('scanSkipText').innerHTML = 'Skipped <b class="mono">' + esc(text.length > 40 ? text.slice(0, 40) + '…' : text) + '</b>: ' + esc(ok || 'not what you\'re scanning');
+          $('scanSkip').hidden = false;
+        }
+        return;
+      }
+      done = true; beep();
       stop().then(() => onCode(text, fmt));
     },
     () => {}
@@ -720,7 +771,7 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, get devices() { return DEVICES; } };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
