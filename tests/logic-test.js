@@ -7,13 +7,14 @@ const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, va
 const els = {};
 let slow = false;
 const store = {};
+const fetched = [];
 const ctx = {
   console, setTimeout, Promise, TextEncoder, Uint8Array, Date, Map, Math, JSON, String, File: class {}, URL,
   localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
-  document: { getElementById: id => els[id] || (els[id] = el()), createElement: el, querySelectorAll: () => [], body: el() },
+  document: { getElementById: id => els[id] || (els[id] = el()), createElement: el, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, currentScript: { textContent: code }, body: el() },
   navigator: {}, location: { protocol: 'file:' },
   fetch: async (u) => {
-    const name = u.split('?')[0];
+    const name = u.split('?')[0]; fetched.push(name);
     if (slow) await new Promise(r => setTimeout(r, 5000));
     const t = fs.readFileSync(path.join(dir, name), 'utf8');
     return { ok: true, text: async () => t };
@@ -134,6 +135,11 @@ vm.runInContext(code, ctx);
   assert.deepStrictEqual(Array.from(J.state.emails), ['A@X.com', 'b@x.com'], 'recent list: newest first, no duplicates');
   for (let i = 0; i < 12; i++) J.rememberEmail('p' + i + '@x.com');
   assert.strictEqual(J.state.emails.length, 8, 'recent list capped');
+  // update check: same code on the server -> no reload, lists reloaded, home redrawn with the button
+  fetched.length = 0; J.home();
+  await J.checkForUpdates(true);
+  assert.ok(fetched.includes('index.html') && fetched.includes('jobs.csv'), 'checks the app and the lists');
+  assert.ok(els.main.innerHTML.includes('Check for updates') && els.main.innerHTML.includes('checked '), 'home shows the button and last check');
   // weak signal: with saved copies, startup finishes in ~3s, not 5s
   slow = true; const t0 = Date.now(); await J.loadData(); const dt = Date.now() - t0;
   assert.ok(dt < 4000 && dt >= 2900, 'timeout ' + dt);

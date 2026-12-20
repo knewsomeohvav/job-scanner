@@ -234,11 +234,14 @@ function home() {
     '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by location</span></button></div>' +
     (open.length ? '<div class="card"><h2>Not sent yet</h2>' + open.map(s => sessBtn(s)).join('') + '</div>' : '') +
     (sent.length ? '<div class="card"><h2>Recently sent</h2>' + sent.map(s => sessBtn(s)).join('') + '</div>' : '') +
-    '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded</p>';
+    '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded' +
+      (lastCheck ? ' · checked ' + new Date(lastCheck).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + '</p>' +
+    '<button class="btn secondary" id="checkUpd">Check for updates</button>';
   const saveTech = () => { S.tech.name = $('techName').value.trim(); S.tech.van = $('techVan').value.trim(); save(); };
   $('techName').onchange = saveTech; $('techVan').onchange = saveTech;
   $('newMat').onclick = () => { saveTech(); startJob('materials'); };
   $('newMac').onclick = () => { saveTech(); startJob('mac'); };
+  $('checkUpd').onclick = () => checkForUpdates(true);
   document.querySelectorAll('[data-sess]').forEach(b => b.onclick = () => { S.currentId = b.dataset.sess; save(); session(); });
 }
 function sessBtn(s) {
@@ -772,11 +775,45 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, checkForUpdates, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-loadData().then(() => { const s = cur(); s ? session() : home(); });
+// ---------- updates ----------
+// A home-screen app on iPhone resumes where it left off instead of reloading, so it would keep old lists and
+// old code until force-quit. It checks again when it comes back on screen (at most every 2 minutes), and on demand.
+let lastCheck = 0, checking = false;
+const APP_CODE = (document.currentScript || {}).textContent || '';   // this script, as it was loaded
+async function newerAppCode() {
+  try {
+    const r = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return false;
+    const m = (await r.text()).match(/<script>\n?([\s\S]*?)<\/script>/);
+    return !!m && APP_CODE !== '' && m[1].trim() !== APP_CODE.trim();
+  } catch (e) { return false; }
+}
+async function checkForUpdates(byHand) {
+  if (checking) return; checking = true;
+  try {
+    if (byHand) toast('Checking for updates…');
+    const before = JSON.stringify([JOBS, [...MATERIALS.keys()], DEVICES, CONFIG]);
+    if (await newerAppCode()) {
+      const busy = !!document.querySelector('.modal-bg, .scanner');
+      // Everything is saved on the phone, so reloading loses nothing; just don't pull the screen out from under a dialog.
+      if (byHand || !busy) { toast('Updating the app…'); try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); reg && reg.update(); } catch (e) {} setTimeout(() => location.reload(), 600); return; }
+    }
+    await loadData();
+    lastCheck = Date.now();
+    const changedData = JSON.stringify([JOBS, [...MATERIALS.keys()], DEVICES, CONFIG]) !== before;
+    if (!cur() && !document.querySelector('.modal-bg, .scanner') && document.getElementById('checkUpd')) home();
+    if (byHand) toast(changedData ? 'Job and material lists updated' : 'Everything is up to date');
+    else if (changedData) toast('Job and material lists updated');
+  } finally { checking = false; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastCheck > 2 * 60 * 1000) checkForUpdates(false);
+});
+loadData().then(() => { lastCheck = Date.now(); const s = cur(); s ? session() : home(); });
 })();
 </script>
 </body>
