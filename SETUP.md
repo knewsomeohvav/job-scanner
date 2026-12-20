@@ -10,6 +10,7 @@
 | `config.json` | Company name, and optionally a **suggested email address** for phones that haven't sent a job yet | Office, once |
 | `jobs.csv` | List of active jobs techs pick from | Office, whenever jobs start/finish |
 | `materials.csv` | The material sheet (item #, description, manufacturer, category) | Office, when the material sheet changes |
+| `devices.csv` | Device types for MAC jobs (`Prefix,Description`, e.g. `DEC,Decoder / receiver`). Techs pick one and the app numbers them DEC-01, DEC-02, ... | Office, when types change |
 
 ## 1. Put it on GitHub Pages (about 15 minutes)
 
@@ -60,6 +61,8 @@ Tip: you can edit the CSV in Excel, then on GitHub use **Add file → Upload fil
 4. Add step **Apply to each** over *Attachments* → inside it **Create file** (OneDrive for Business):
    Folder = `/Job Material Scans`, File name = *Attachments Name*, File content = *Attachments Content*.
 5. Save. Send a test job from a phone and check the file lands in the folder.
+
+Jobs arrive as Excel files (`.xlsx`). A phone that can't share Excel files (some Android phones) sends the same columns as `.csv`. The flow saves either.
 
 The flow only saves jobs sent to the mailbox it watches. If a tech sends a job to someone else, have them **Cc** that mailbox so it's still saved to OneDrive.
 

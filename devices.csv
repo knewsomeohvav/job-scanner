@@ -1,0 +1,26 @@
+Prefix,Description
+CP,Control processor
+TP,Touch panel
+CTL,Control device
+CAST,Screen sharing / wireless presentation
+PWR,IP power conditioner / power strip
+ENC,Encoder / transmitter
+DEC,Decoder / receiver
+DISP,Display / projector
+CAM,Camera
+BRG,USB / AV bridge or extender
+USB,USB switcher
+CSW,Camera switcher
+DSP,DSP
+DSP-AVB,DSP AVB interface
+DSP-DAN,DSP Dante interface
+DSP-AES,DSP AES67 interface
+TC,TC5 controller
+MIC,Microphone
+MIC-DAN,Microphone Dante interface
+MIC-AES,Microphone AES67 interface
+MIC-AVB,Microphone AVB interface
+AMP,Amplifier
+AMP-DAN,Amplifier Dante interface
+AMP-AVB,Amplifier AVB interface
+SW,Network switch

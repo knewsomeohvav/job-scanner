@@ -3,14 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f3a5f">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1f3a5f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111b29" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Job Scanner">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Job Scanner</title>
 <style>
-  :root { --brand:#1f3a5f; --accent:#2f6fb3; --bg:#f3f5f8; --card:#fff; --text:#1b2430; --muted:#667085; --red:#b42318; --redbg:#fef3f2; --amber:#b54708; --amberbg:#fffaeb; --green:#067647; --greenbg:#ecfdf3; }
+  :root { color-scheme:light dark; --brand:#1f3a5f; --accent:#2f6fb3; --bg:#f3f5f8; --card:#fff; --text:#1b2430; --muted:#667085; --red:#b42318; --redbg:#fef3f2; --amber:#b54708; --amberbg:#fffaeb; --green:#067647; --greenbg:#ecfdf3;
+    --field:#fff; --border:#d0d5dd; --line:#eef0f3; --soft:#e4e9f0; --softborder:#e4e7ec; --overlay:rgba(16,24,40,.55); --toast:#101828; --toasttext:#fff; }
+  /* Dark mode follows the phone's setting. */
+  @media (prefers-color-scheme: dark) {
+    :root { --brand:#111b29; --accent:#3b82d6; --bg:#0b1118; --card:#16202c; --text:#e6ebf1; --muted:#98a2b3; --red:#f97066; --redbg:#3a1714; --amber:#fdb022; --amberbg:#3a2a0b; --green:#47cd89; --greenbg:#0b2e1f;
+      --field:#0f1822; --border:#344054; --line:#243040; --soft:#2a3646; --softborder:#2a3646; --overlay:rgba(0,0,0,.7); --toast:#e6ebf1; --toasttext:#101828; }
+  }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
   header { background:var(--brand); color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
@@ -20,9 +28,9 @@
   .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 2px rgba(16,24,40,.06); }
   .card h2 { font-size:16px; margin:0 0 10px; }
   label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; font-weight:600; }
-  input, select { width:100%; font-size:17px; padding:11px 12px; border:1px solid #d0d5dd; border-radius:10px; background:#fff; color:var(--text); }
+  input, select { width:100%; font-size:17px; padding:11px 12px; border:1px solid var(--border); border-radius:10px; background:var(--field); color:var(--text); }
   button.btn { width:100%; font-size:17px; font-weight:600; padding:14px; border-radius:12px; border:none; background:var(--accent); color:#fff; margin-top:10px; }
-  button.btn.secondary { background:#e4e9f0; color:var(--text); }
+  button.btn.secondary { background:var(--soft); color:var(--text); }
   button.btn.danger { background:var(--redbg); color:var(--red); }
   button.btn.big { font-size:20px; padding:20px; }
   button:disabled { opacity:.5; }
@@ -33,7 +41,7 @@
   .pill.red { background:var(--redbg); color:var(--red); }
   .pill.amber { background:var(--amberbg); color:var(--amber); }
   .pill.green { background:var(--greenbg); color:var(--green); }
-  .line { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid #eef0f3; }
+  .line { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
   .line:first-child { border-top:none; }
   .qty { font-size:20px; font-weight:700; min-width:56px; text-align:right; }
   .qty.neg { color:var(--red); }
@@ -44,24 +52,27 @@
   .bottombar { position:fixed; left:0; right:0; bottom:0; background:var(--card); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -2px 8px rgba(16,24,40,.08); z-index:4; }
   .bottombar .inner { max-width:640px; margin:0 auto; display:flex; gap:10px; }
   .bottombar button.btn { margin-top:0; }
-  .modal-bg { position:fixed; inset:0; background:rgba(16,24,40,.55); display:flex; align-items:flex-end; justify-content:center; z-index:20; }
+  .modal-bg { position:fixed; inset:0; background:var(--overlay); display:flex; align-items:flex-end; justify-content:center; z-index:20; }
   .modal { background:var(--card); width:100%; max-width:640px; border-radius:16px 16px 0 0; padding:20px 16px calc(20px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
   .modal h3 { margin:0 0 6px; font-size:19px; }
   .scanner { position:fixed; inset:0; background:#000; z-index:30; display:flex; flex-direction:column; }
   .scanner #reader { flex:1; width:100%; }
   .scanner .bar { padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; background:#000; }
   .scanner .hint { color:#fff; text-align:center; padding:calc(14px + env(safe-area-inset-top)) 16px 8px; font-size:15px; }
-  .toggle { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid #d0d5dd; border-radius:10px; margin-top:12px; font-weight:600; }
+  .toggle { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border); border-radius:10px; margin-top:12px; font-weight:600; }
   .toggle input { width:24px; height:24px; }
+  .withscan { display:flex; gap:8px; }
+  .withscan input { flex:1; min-width:0; }
+  .withscan button { flex:none; font-size:15px; font-weight:600; padding:0 14px; border-radius:10px; border:none; background:var(--soft); color:var(--text); }
   .stepper { display:flex; gap:8px; margin-top:8px; }
-  .stepper button { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid #d0d5dd; background:#fff; }
+  .stepper button { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid var(--border); background:var(--field); color:var(--text); }
   .banner { padding:10px 12px; border-radius:10px; font-size:14px; margin-bottom:12px; }
   .banner.amber { background:var(--amberbg); color:var(--amber); }
   .banner.red { background:var(--redbg); color:var(--red); }
   .homegrid button.btn { text-align:left; }
   .homegrid .sub { display:block; font-size:13px; font-weight:400; opacity:.85; margin-top:2px; }
-  .listbtn { display:block; width:100%; text-align:left; background:#fff; border:1px solid #e4e7ec; border-radius:10px; padding:12px; margin-top:8px; font-size:15px; color:var(--text); }
-  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(100px + env(safe-area-inset-bottom)); background:#101828; color:#fff; padding:10px 16px; border-radius:999px; font-size:14px; z-index:40; max-width:90%; text-align:center; }
+  .listbtn { display:block; width:100%; text-align:left; background:var(--field); border:1px solid var(--softborder); border-radius:10px; padding:12px; margin-top:8px; font-size:15px; color:var(--text); }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(100px + env(safe-area-inset-bottom)); background:var(--toast); color:var(--toasttext); padding:10px 16px; border-radius:999px; font-size:14px; z-index:40; max-width:90%; text-align:center; }
 </style>
 </head>
 <body>
@@ -87,6 +98,7 @@ let CONFIG = { companyName: '', sendToEmail: '' };
 let MATERIALS = new Map();   // item# upper -> {item, desc, mfr, cat}
 let LOOSE = new Map();       // item# with spaces, punctuation and a trailing "(COLOR)" removed -> material (null if two items collide)
 let JOBS = [];               // {num, name}
+let DEVICES = [];            // {prefix, desc} from devices.csv: device names are PREFIX-01, PREFIX-02, ...
 
 function parseCSV(text) {
   const rows = []; let row = [], f = '', q = false;
@@ -122,13 +134,21 @@ async function loadText(name) {
   catch (e) { return saved(); }
 }
 async function loadData() {
-  const [c, m, j] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('jobs.csv')]);
+  const [c, m, j, d] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('jobs.csv'), loadText('devices.csv')]);
   if (c) { try { CONFIG = Object.assign(CONFIG, JSON.parse(c)); } catch (e) {} }
   MATERIALS = new Map();
   if (m) parseCSV(m).slice(1).forEach(r => { const it = (r[0] || '').trim(); if (it) MATERIALS.set(norm(it), { item: it, desc: (r[1] || '').trim(), mfr: (r[2] || '').trim(), cat: (r[3] || '').trim() }); });
   buildLoose();
   JOBS = [];
   if (j) parseCSV(j).slice(1).forEach(r => { const n = (r[0] || '').trim(); if (n) JOBS.push({ num: n, name: (r[1] || '').trim() }); });
+  DEVICES = [];
+  if (d) parseCSV(d).slice(1).forEach(r => { const p = (r[0] || '').trim().toUpperCase(); if (p && !DEVICES.some(x => x.prefix === p)) DEVICES.push({ prefix: p, desc: (r[1] || '').trim() }); });
+}
+// Next free name for a device type on this job: DEC-01, DEC-02, ... (DSP-AVB-01 doesn't count as a DSP).
+function nextDeviceName(s, prefix) {
+  const re = new RegExp('^' + prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-(\\d+)$', 'i');
+  const max = s.lines.reduce((n, l) => { const x = re.exec(l.device || ''); return x ? Math.max(n, +x[1]) : n; }, 0);
+  return prefix + '-' + String(max + 1).padStart(2, '0');
 }
 const norm = s => String(s).trim().replace(/\s+/g, ' ').toUpperCase();
 const loose = s => norm(s).replace(/\s*\([^)]*\)$/, '').replace(/[^0-9A-Z]/g, '');
@@ -203,12 +223,12 @@ function home() {
   const open = S.sessions.filter(s => !s.sent);
   const sent = S.sessions.filter(s => s.sent).slice(-10).reverse();
   $('main').innerHTML =
-    (!S.tech.name ? '<div class="banner amber">Enter your name below before starting a job.</div>' : '') +
+    (!S.tech.name ? '<div class="banner amber">Enter your name below before starting a job.</div>' : !S.tech.van ? '<div class="banner amber">Enter your van # below before starting a materials job.</div>' : '') +
     '<div class="card"><h2>Technician</h2><div class="row"><div><label>Your name</label><input id="techName" value="' + esc(S.tech.name) + '" autocomplete="name"></div>' +
-    '<div style="flex:.5"><label>Van #</label><input id="techVan" value="' + esc(S.tech.van) + '"></div></div></div>' +
+    '<div style="flex:.5"><label>Van #' + (S.tech.van ? '' : ' <span style="color:var(--red)">*</span>') + '</label><input id="techVan" value="' + esc(S.tech.van) + '"></div></div></div>' +
     '<div class="card homegrid"><h2>Start a job</h2>' +
     '<button class="btn big" id="newMat">Materials used<span class="sub">Scan stickers and enter quantities</span></button>' +
-    '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by room</span></button></div>' +
+    '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by location</span></button></div>' +
     (open.length ? '<div class="card"><h2>Not sent yet</h2>' + open.map(s => sessBtn(s)).join('') + '</div>' : '') +
     (sent.length ? '<div class="card"><h2>Recently sent</h2>' + sent.map(s => sessBtn(s)).join('') + '</div>' : '') +
     '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded</p>';
@@ -227,6 +247,7 @@ function sessBtn(s) {
 
 function startJob(type) {
   if (!S.tech.name) { toast('Enter your name first'); $('techName') && $('techName').focus(); return; }
+  if (type === 'materials' && !S.tech.van) { toast('Enter your van # first'); $('techVan') && $('techVan').focus(); return; }
   setHeader(type === 'mac' ? 'New MAC job' : 'New materials job', 'Cancel', home);
   setBottom(null);
   $('main').innerHTML = '<div class="card"><h2>Pick the job</h2>' +
@@ -438,25 +459,44 @@ function macSession(s) {
     (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
     (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
     '<div class="card"><h2>Next device</h2>' +
-    '<label>Room</label><input id="room" value="' + esc(s.room || '') + '" placeholder="e.g. Gym">' +
-    '<label>Device</label><input id="device" value="' + esc(s.device || '') + '" placeholder="e.g. DM-NVX-360 Display 1"></div>' +
+    '<label>Location</label><input id="room" value="' + esc(s.room || '') + '" placeholder="e.g. Rack, Projector, Near instructors desk">' +
+    '<label>Device type</label><select id="devType"><option value="">Other (type the name below)</option>' +
+      DEVICES.map(d => '<option value="' + esc(d.prefix) + '"' + (d.prefix === s.devType ? ' selected' : '') + '>' + esc(d.prefix) + ' · ' + esc(d.desc) + '</option>').join('') + '</select>' +
+    '<label>Device name</label><input id="device" class="mono" value="' + esc(s.device || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. DEC-01">' +
+    '<label>Model</label><div class="withscan"><input id="model" class="mono" value="' + esc(s.model || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. DM-NVX-360"><button id="scanModel">Scan</button></div>' +
+    '<label>Serial number (optional)</label><div class="withscan"><input id="serial" class="mono" value="' + esc(s.serial || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="scanSerial">Scan</button></div></div>' +
     '<div class="card"><h2>Scanned (' + s.lines.length + ')</h2>' +
     (s.lines.length ? s.lines.slice().reverse().map(l => {
       const i = s.lines.indexOf(l);
-      return '<div class="line" data-l="' + i + '"><div class="info"><div class="item mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + '</div><div class="desc">' + esc(l.room) + ' · ' + esc(l.device) + '</div></div></div>';
-    }).join('') : '<p class="muted">Fill in the room and device, then tap <b>Scan MAC</b>.</p>') + '</div>' +
+      return '<div class="line" data-l="' + i + '"><div class="info"><div class="item mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + '</div><div class="desc">' + esc(l.room) + ' · ' + esc(l.device) + (l.model ? ' · ' + esc(l.model) : '') + (l.serial ? ' · SN ' + esc(l.serial) : '') + '</div></div></div>';
+    }).join('') : '<p class="muted">Fill in the location and device, then tap <b>Scan MAC</b>.</p>') + '</div>' +
     '<button class="btn" id="send" ' + (s.lines.length ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
     '<button class="btn danger" id="del">Delete this job</button>';
-  const keep = () => { s.room = $('room').value.trim(); s.device = $('device').value.trim(); save(); };
-  $('room').onchange = keep; $('device').onchange = keep;
+  if (s.devType && !DEVICES.some(d => d.prefix === s.devType)) s.devType = '';   // type removed from devices.csv
+  if (s.devType && !s.device) { s.device = nextDeviceName(s, s.devType); $('device').value = s.device; }
+  const keep = () => { s.room = $('room').value.trim(); s.device = $('device').value.trim().toUpperCase(); s.model = $('model').value.trim(); s.serial = $('serial').value.trim(); save(); };
+  $('room').onchange = keep; $('device').onchange = () => { keep(); $('device').value = s.device; }; $('model').onchange = keep; $('serial').onchange = keep;
+  // Picking a type fills in its next number; a different type usually means a different model.
+  $('devType').onchange = () => {
+    const prev = s.devType; s.devType = $('devType').value;
+    $('device').value = s.devType ? nextDeviceName(s, s.devType) : '';
+    if (prev !== s.devType) $('model').value = '';
+    keep(); if (!s.devType) $('device').focus();
+  };
+  const scanInto = id => () => { keep(); scan(code => { $(id).value = String(code).trim().replace(/\s+/g, ' '); keep(); toast((id === 'serial' ? 'Serial' : 'Model') + ' filled in'); }); };
+  $('scanModel').onclick = scanInto('model'); $('scanSerial').onclick = scanInto('serial');
   setBottom('<button class="btn big" id="scanBtn">Scan MAC</button>', () => $('scanBtn').onclick = () => {
     keep();
-    if (!s.room || !s.device) { toast('Fill in the room and device first'); return; }
-    scan((code, fmt) => macCode(code, fmt));
+    if (!s.room || !s.device) { toast('Fill in the location and device name first'); return; }
+    const taken = s.lines.find(l => norm(l.device) === norm(s.device));
+    const go = () => scan((code, fmt) => macCode(code, fmt));
+    if (!taken) return go();
+    choose('Device name already used', '<b class="mono">' + esc(s.device) + '</b> is already on this job (' + esc(taken.room) + ', ' + esc(taken.mac) + ').',
+      [{ label: 'Use it anyway', cls: 'secondary', value: 'go' }, { label: 'Cancel', value: null }]).then(v => { if (v) go(); });
   });
   document.querySelectorAll('[data-l]').forEach(d => d.onclick = async () => {
     const l = s.lines[+d.dataset.l];
-    const v = await choose(esc(l.mac), esc(l.room) + ' · ' + esc(l.device) + (l.raw !== l.mac ? '<br>Scanned as: <span class="mono">' + esc(l.raw) + '</span>' : ''),
+    const v = await choose(esc(l.mac), esc(l.room) + ' · ' + esc(l.device) + (l.model ? '<br>Model: <span class="mono">' + esc(l.model) + '</span>' : '') + (l.serial ? '<br>Serial: <span class="mono">' + esc(l.serial) + '</span>' : '') + (l.raw !== l.mac ? '<br>Scanned as: <span class="mono">' + esc(l.raw) + '</span>' : ''),
       [{ label: 'Remove', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
     if (v === 'rm') { changed(s); s.lines.splice(+d.dataset.l, 1); save(); session(); }
   });
@@ -486,27 +526,33 @@ async function macCode(raw, fmt) {
       [{ label: 'Cancel scan', value: null }, { label: 'Add it again', cls: 'secondary', value: 'add' }]);
     if (!v) return;
   }
-  changed(s); s.lines.push({ room: s.room, device: s.device, mac, raw: String(raw).trim(), unverified, at: Date.now() });
-  s.device = ''; save(); session(); toast(mac + ' saved');
-  setTimeout(() => $('device') && $('device').focus(), 100);
+  changed(s); s.lines.push({ room: s.room, device: s.device, model: s.model || '', serial: s.serial || '', mac, raw: String(raw).trim(), unverified, at: Date.now() });
+  // Same type and model are likely next, so keep them; the name moves on to the next number.
+  s.device = s.devType ? nextDeviceName(s, s.devType) : ''; s.serial = ''; save(); session(); toast(mac + ' saved');
+  if (!s.devType) setTimeout(() => $('device') && $('device').focus(), 100);
 }
 
 // ---------- scanning ----------
 let qr = null;
+const SCAN_FORMATS = () => { const F = Html5QrcodeSupportedFormats; return [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.EAN_13, F.UPC_A, F.ITF]; };
 function scan(onCode) {
   if (typeof Html5Qrcode === 'undefined') { toast('Scanner did not load. Open the app once with internet, then try again.'); return; }
   const wrap = document.createElement('div'); wrap.className = 'scanner';
-  wrap.innerHTML = '<div class="hint">Point the camera at the barcode</div><div id="reader"></div><div class="bar"><button class="btn secondary" id="scanCancel" style="margin:0">Cancel</button></div>';
+  wrap.innerHTML = '<div class="hint">Point the camera at the barcode</div><div id="reader"></div>' +
+    '<div class="bar"><button class="btn secondary" id="scanPhoto" style="margin:0">Take a photo instead</button><button class="btn secondary" id="scanCancel" style="margin:0">Cancel</button></div>';
   document.body.appendChild(wrap);
   let done = false;
-  const F = Html5QrcodeSupportedFormats;
-  qr = new Html5Qrcode('reader', { formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.EAN_13, F.UPC_A, F.ITF], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+  qr = new Html5Qrcode('reader', { formatsToSupport: SCAN_FORMATS(), verbose: false });   // the browser's own BarcodeDetector is left off: it isn't reliable on iPhone
   let starting = null;
   // Hide at once, but wait for the camera to finish starting before stopping it, or it can stay on after Cancel.
   const stop = async () => { wrap.style.display = 'none'; try { await starting; } catch (e) {} try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
   $('scanCancel').onclick = () => { done = true; stop(); };
+  // Fallback: the phone's camera app takes a still photo, which is then read for a barcode.
+  // Open the photo picker straight from the tap (iPhone ignores it otherwise), then turn off the live camera.
+  $('scanPhoto').onclick = () => { done = true; scanPhoto(onCode); stop(); };
   starting = qr.start({ facingMode: 'environment' },
-    { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.4, w * 0.5)) }) },
+    // The scan box is never smaller than the library's 50px minimum, even if the camera view is measured before it has a size.
+    { fps: 12, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.85)), height: Math.max(50, Math.floor(Math.min(h * 0.5, w * 0.6))) }) },
     (text, result) => {
       if (done) return; done = true; beep();
       const fmt = result && result.result && result.result.format ? result.result.format.formatName : '';
@@ -517,29 +563,112 @@ function scan(onCode) {
   starting.catch(err => { const cancelled = done; done = true; stop(); if (!cancelled) toast('Camera not available: allow camera access for this site.'); });
 }
 
+function scanPhoto(onCode) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  document.body.appendChild(inp);
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+    const box = document.createElement('div'); box.id = 'photoReader'; box.style.display = 'none'; document.body.appendChild(box);
+    const r = new Html5Qrcode('photoReader', { formatsToSupport: SCAN_FORMATS(), verbose: false });
+    try { const res = await r.scanFileV2(f, false); beep(); onCode(res.decodedText, res.result && res.result.format ? res.result.format.formatName : ''); }
+    catch (e) { toast('No barcode found in the photo. Try again closer, with the barcode flat and in focus.'); }
+    finally { try { r.clear(); } catch (e) {} box.remove(); }
+  };
+  inp.click();
+}
+
 // ---------- export & send ----------
+// Rows for the export. MAC columns A-E match the IP schedule's Devices sheet (Device name, Location,
+// Manufacturer, Model, MAC address), so they paste straight in; Manufacturer is left blank for the office.
+function exportTable(s) {
+  const listed = s.job.listed ? 'Yes' : 'No';
+  if (s.type === 'mac') return {
+    head: ['Device name', 'Location', 'Manufacturer', 'Model', 'MAC address', 'Serial Number', 'Check', 'Scanned Value', 'Job Number', 'Job Name', 'Date', 'Technician', 'Job On List'],
+    rows: s.lines.map(l => [l.device, l.room, '', l.model || '', l.mac, l.serial || '', l.unverified ? 'CHECK' : '', l.raw, s.job.num, s.job.name, s.date, s.tech, listed]),
+  };
+  return {
+    head: ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job On List'],
+    rows: s.lines.map(l => [Math.round(l.qty * 1000) / 1000, l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]),
+  };
+}
 function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function buildCSV(s) {
-  let head, rows;
-  const listed = s.job.listed ? 'Yes' : 'No';
-  if (s.type === 'mac') {
-    head = ['Job Number', 'Job Name', 'Room', 'Device', 'MAC Address', 'Check', 'Scanned Value', 'Date', 'Technician', 'Job On List'];
-    rows = s.lines.map(l => [s.job.num, s.job.name, l.room, l.device, l.mac, l.unverified ? 'CHECK' : '', l.raw, s.date, s.tech, listed]);
-  } else {
-    head = ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job On List'];
-    rows = s.lines.map(l => [fmtQty(l.qty), l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]);
-  }
+  const { head, rows } = exportTable(s);
   return '\uFEFF' + [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
-function fileName(s) {
+
+// ---- Excel (.xlsx) export: a minimal workbook with sized columns, a bold frozen header row and filters ----
+// Everything is stored as text except real numbers (the quantity), so job and item numbers keep their exact form.
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function colName(i) { let n = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) n = String.fromCharCode(65 + (i - 1) % 26) + n; return n; }
+function sheetXML(head, rows) {
+  const all = [head].concat(rows);
+  // Each column is as wide as its longest value (descriptions run to ~115 characters); anything past MAX_W wraps.
+  const MAX_W = 120;
+  const widths = head.map((_, c) => Math.min(MAX_W, Math.max(8, ...all.map(r => String(r[c] == null ? '' : r[c]).length)) * 1.1 + 2));
+  const cell = (v, r, c, bold) => {
+    const ref = colName(c) + (r + 1);
+    if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"><v>' + v + '</v></c>';
+    const sv = v == null ? '' : String(v);
+    if (sv === '') return '';
+    const style = bold ? ' s="1"' : sv.length * 1.1 + 2 > MAX_W ? ' s="2"' : '';
+    return '<c r="' + ref + '" t="inlineStr"' + style + '><is><t xml:space="preserve">' + xmlEsc(sv) + '</t></is></c>';
+  };
+  const last = colName(head.length - 1) + all.length;
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<dimension ref="A1:' + last + '"/>' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols>' +
+    '<sheetData>' + all.map((row, r) => '<row r="' + (r + 1) + '">' + row.map((v, c) => cell(v, r, c, r === 0)).join('') + '</row>').join('') + '</sheetData>' +
+    '<autoFilter ref="A1:' + last + '"/></worksheet>';
+}
+const CRC_TABLE = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t.push(c >>> 0); } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+// Uncompressed zip: small files, so no compression library is needed.
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+  const le = (n, size) => { const a = new Uint8Array(size); for (let i = 0; i < size; i++) a[i] = (n >>> (8 * i)) & 255; return a; };
+  const cat = arrs => { const out = new Uint8Array(arrs.reduce((n, a) => n + a.length, 0)); let o = 0; arrs.forEach(a => { out.set(a, o); o += a.length; }); return out; };
+  const DOS_TIME = 0, DOS_DATE = (2026 - 1980) << 9 | 1 << 5 | 1;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const common = [le(20, 2), le(0x0800, 2), le(0, 2), le(DOS_TIME, 2), le(DOS_DATE, 2), le(crc, 4), le(data.length, 4), le(data.length, 4), le(name.length, 2)];
+    const local = cat([le(0x04034b50, 4)].concat(common, [le(0, 2), name, data]));
+    central.push(cat([le(0x02014b50, 4), le(20, 2)].concat(common, [le(0, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 4), le(offset, 4), name])));
+    parts.push(local); offset += local.length;
+  });
+  const cd = cat(central);
+  return cat(parts.concat([cd, cat([le(0x06054b50, 4), le(0, 2), le(0, 2), le(files.length, 2), le(files.length, 2), le(cd.length, 4), le(offset, 4), le(0, 2)])]));
+}
+function buildXLSX(s) {
+  const { head, rows } = exportTable(s);
+  const sheet = (s.type === 'mac' ? 'MAC addresses' : 'Materials');
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  return zip([
+    { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + sheet + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'' + sheet + '\'!$A$1:$' + colName(head.length - 1) + '$' + (rows.length + 1) + '</definedName></definedNames></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXML(head, rows) },
+  ]);
+}
+function fileName(s, ext) {
   const safe = x => String(x).replace(/[^A-Za-z0-9 _.-]/g, '').trim().replace(/\s+/g, ' ');
-  return (s.type === 'mac' ? 'MACs' : 'Materials') + ' ' + safe(s.job.num) + ' ' + safe(s.job.name) + ' ' + s.date + '.csv';
+  return (s.type === 'mac' ? 'MACs' : 'Materials') + ' ' + safe(s.job.num) + ' ' + safe(s.job.name) + ' ' + s.date + (ext || '.xlsx');
 }
 async function sendJob() {
   const s = cur();
-  const name = fileName(s), csv = buildCSV(s);
+  let name = fileName(s, '.xlsx');
   const subject = (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' - Job ' + s.job.num + ' ' + s.job.name;
-  const file = new File([csv], name, { type: 'text/csv' });
+  let file = new File([buildXLSX(s)], name, { type: XLSX_TYPE });
+  // Some phones (Chrome on Android) only share a few file types from a web page. If an Excel file can't be shared, send CSV.
+  if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+    const csvFile = new File([buildCSV(s)], fileName(s, '.csv'), { type: 'text/csv' });
+    if (navigator.canShare({ files: [csvFile] })) { file = csvFile; name = csvFile.name; }
+  }
   let shared = false;
   const to = await askRecipient(s);
   if (!to) return;
@@ -591,7 +720,7 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, get devices() { return DEVICES; } };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -8,7 +8,7 @@ const els = {};
 let slow = false;
 const store = {};
 const ctx = {
-  console, setTimeout, Promise, Date, Map, Math, JSON, String, File: class {}, URL,
+  console, setTimeout, Promise, TextEncoder, Uint8Array, Date, Map, Math, JSON, String, File: class {}, URL,
   localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
   document: { getElementById: id => els[id] || (els[id] = el()), createElement: el, querySelectorAll: () => [], body: el() },
   navigator: {}, location: { protocol: 'file:' },
@@ -76,6 +76,40 @@ vm.runInContext(code, ctx);
   assert.ok(/\r\n0,COM 3400,Return to stock,/.test(csv), 'return line keeps its CSV label');
   const sentJob = { sent: true, lines: [] }; J.applyQty(sentJob, 'A', meta, false, 'add', 1);
   assert.strictEqual(sentJob.sent, false, 'update marks a sent job unsent');
+  // van # is required for materials jobs only
+  J.state.tech.name = 'Tech'; J.state.tech.van = '';
+  els.main.innerHTML = 'HOME'; J.startJob('materials');
+  assert.strictEqual(els.main.innerHTML, 'HOME', 'materials job blocked without van #');
+  J.startJob('mac');
+  assert.ok(els.main.innerHTML.includes('Pick the job'), 'MAC job allowed without van #');
+  J.state.tech.van = '12'; J.startJob('materials');
+  assert.ok(els.main.innerHTML.includes('Pick the job'), 'materials job allowed with van #');
+  J.home();
+  // MAC CSV has the serial number
+  const macCsv = J.buildCSV({ type: 'mac', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', lines: [{ room: 'Gym', device: 'DM-NVX', serial: 'SN123', mac: '00:10:7F:AA:BB:CC', raw: '00107faabbcc' }] });
+  // columns A-E match the IP schedule's Devices sheet
+  assert.ok(macCsv.startsWith('\uFEFFDevice name,Location,Manufacturer,Model,MAC address,Serial Number,'), 'schedule column order');
+  assert.ok(macCsv.includes('\r\nDM-NVX,Gym,,,00:10:7F:AA:BB:CC,SN123,'), 'row in schedule order');
+  // Excel export: written out for the zip/XML check below
+  const xjob = { type: 'mac', job: { num: '26-5856', name: 'Hayes Hall 304 & <Lab>', listed: true }, date: '2026-12-19', tech: 'Tech', lines: [
+    { room: 'Near instructors desk', device: 'ENC-01', model: 'DM-NVX-E20-2G-B-T', serial: '', mac: 'C4:42:68:A4:D4:C1', raw: 'c44268a4d4c1' },
+    { room: 'Rack', device: 'CP-01', model: 'RMC4', serial: '0012345', mac: 'C4:42:68:A0:00:8B', raw: 'C44268A0008B', unverified: true }] };
+  if (process.env.XLSX_OUT) {
+    fs.writeFileSync(process.env.XLSX_OUT + '/mac.xlsx', Buffer.from(J.buildXLSX(xjob)));
+    fs.writeFileSync(process.env.XLSX_OUT + '/materials.xlsx', Buffer.from(J.buildXLSX(Object.assign({}, job))));
+  }
+  assert.ok(J.fileName(xjob).endsWith('.xlsx') && J.fileName(xjob, '.csv').endsWith('.csv'), 'file names');
+  // device types from devices.csv and auto-numbered names
+  assert.strictEqual(J.devices.length, 25, 'device types loaded');
+  assert.ok(J.devices.some(d => d.prefix === 'DSP-AVB'));
+  const mj = { lines: [] };
+  assert.strictEqual(J.nextDeviceName(mj, 'DEC'), 'DEC-01');
+  mj.lines.push({ device: 'DEC-01' }, { device: 'DEC-02' }, { device: 'DSP-AVB-07' }, { device: 'dec-05' });
+  assert.strictEqual(J.nextDeviceName(mj, 'DEC'), 'DEC-06', 'next after highest, ignoring case');
+  assert.strictEqual(J.nextDeviceName(mj, 'DSP'), 'DSP-01', 'DSP-AVB names do not count as DSP');
+  assert.strictEqual(J.nextDeviceName(mj, 'DSP-AVB'), 'DSP-AVB-08');
+  // dark mode styles exist
+  assert.ok(/prefers-color-scheme: dark/.test(html), 'dark mode CSS');
   // recipient email: techs type it in; no warning on the home screen
   assert.ok(!els.main.innerHTML.includes("email address isn't set up"), 'no email warning');
   assert.ok(J.validEmail('pm@ohvav.com') && J.validEmail(' a.b@x.co '));
