@@ -57,6 +57,25 @@ vm.runInContext(code, ctx);
   // sent job edits
   const s = { sent: true, sentAt: 1, lines: [] };
   J.changed(s); assert.strictEqual(s.sent, false); assert.strictEqual(s.resend, true);
+  // quantities on a repeat scan: add/remove, return to stock is its own line
+  const job = { sent: false, lines: [] }, meta = { desc: 'd', mfr: 'm', known: true };
+  J.applyQty(job, 'COM 3400', meta, false, 'add', 5);
+  J.applyQty(job, 'COM 3400', meta, false, 'add', 2);
+  assert.strictEqual(job.lines.length, 1); assert.strictEqual(job.lines[0].qty, 7, 'add to used');
+  J.applyQty(job, 'COM 3400', meta, false, 'rm', 3);
+  assert.strictEqual(job.lines[0].qty, 4, 'remove from used');
+  assert.strictEqual(J.applyQty(job, 'COM 3400', meta, false, 'rm', 9), null, 'cannot remove more than used');
+  assert.strictEqual(job.lines[0].qty, 4);
+  J.applyQty(job, 'COM 3400', meta, true, 'add', 1);
+  assert.strictEqual(job.lines.length, 2, 'return to stock is a separate line');
+  assert.strictEqual(J.lineFor(job, 'com 3400', true).qty, -1);
+  assert.strictEqual(J.lineFor(job, 'COM 3400', false).qty, 4, 'used line unchanged');
+  J.applyQty(job, 'COM 3400', meta, true, 'rm', 1);
+  assert.strictEqual(J.lineFor(job, 'COM 3400', true).qty === 0 && J.lineFor(job, 'COM 3400', true).ret, true, 'return line at 0 stays a return line');
+  const csv = J.buildCSV(Object.assign(job, { type: 'materials', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', van: 'v' }));
+  assert.ok(/\r\n0,COM 3400,Return to stock,/.test(csv), 'return line keeps its CSV label');
+  const sentJob = { sent: true, lines: [] }; J.applyQty(sentJob, 'A', meta, false, 'add', 1);
+  assert.strictEqual(sentJob.sent, false, 'update marks a sent job unsent');
   // recipient email: techs type it in; no warning on the home screen
   assert.ok(!els.main.innerHTML.includes("email address isn't set up"), 'no email warning');
   assert.ok(J.validEmail('pm@ohvav.com') && J.validEmail(' a.b@x.co '));

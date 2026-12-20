@@ -271,8 +271,8 @@ function session() {
     '<div class="card"><h2>Materials (' + total + ')</h2>' +
     (total ? '<div>' + s.lines.slice().reverse().map(l => {
       const i = s.lines.indexOf(l);
-      return '<div class="line" data-l="' + i + '"><div class="qty' + (l.qty < 0 ? ' neg' : '') + '">' + fmtQty(l.qty) + '</div>' +
-        '<div class="info"><div class="item">' + esc(l.item) + (l.qty < 0 ? ' <span class="pill red">Return to stock</span>' : '') + (!l.known ? ' <span class="pill amber">Not on sheet</span>' : '') + '</div>' +
+      return '<div class="line" data-l="' + i + '"><div class="qty' + (isRet(l) ? ' neg' : '') + '">' + fmtQty(l.qty) + '</div>' +
+        '<div class="info"><div class="item">' + esc(l.item) + (isRet(l) ? ' <span class="pill red">Return to stock</span>' : '') + (!l.known ? ' <span class="pill amber">Not on sheet</span>' : '') + '</div>' +
         '<div class="desc">' + esc(l.desc || '') + '</div></div></div>';
     }).join('') + '</div>' : '<p class="muted">Tap <b>Scan</b> to add the first item. Tap any line later to change or remove it.</p>') +
     '</div>' +
@@ -297,27 +297,78 @@ async function materialCode(raw) {
     if (!v) return;
   }
   const item = m ? m.item : code;
-  const existing = s.lines.find(l => norm(l.item) === norm(item));
-  if (existing) {
-    const v = await choose('Already scanned on this job', '<b>' + esc(item) + '</b>' + (m ? '<br>' + esc(m.desc) : '') + '<br>Current quantity: <b>' + fmtQty(existing.qty) + '</b>',
-      [{ label: 'Update quantity (add to it)', value: 'upd' }, { label: 'Cancel scan', cls: 'secondary', value: null }]);
+  const meta = { desc: m ? m.desc : '', mfr: m ? m.mfr : '', known: !!m };
+  const used = lineFor(s, item, false), ret = lineFor(s, item, true);
+  if (used || ret) {
+    const v = await choose('Already scanned on this job', '<b>' + esc(item) + '</b>' + (m ? '<br>' + esc(m.desc) : '') + '<br>' + onJob(used, ret),
+      [{ label: 'Update quantity', value: 'upd' }, { label: 'Cancel scan', cls: 'secondary', value: null }]);
     if (!v) return;
-    const q = await askQty(item, m, 'Quantity to add to ' + fmtQty(existing.qty));
-    if (q == null) return;
-    changed(s); existing.qty = Math.round((existing.qty + q) * 1000) / 1000;
-    if (existing.qty === 0) {
-      const keep = await choose('Quantity is now 0', esc(item) + ' adds up to 0 on this job.', [{ label: 'Remove it from the list', value: 'rm' }, { label: 'Keep it at 0', cls: 'secondary', value: 'keep' }]);
-      if (keep === 'rm') s.lines.splice(s.lines.indexOf(existing), 1);
+    const u = await askUpdate(item, m, used, ret);
+    if (!u) return;
+    let line = applyQty(s, item, meta, u.ret, u.op, u.q);
+    if (line && line.qty === 0) {
+      const keep = await choose('Quantity is now 0', esc(item) + (u.ret ? ' returned to stock' : ' used') + ' is now 0 on this job.', [{ label: 'Remove that line', value: 'rm' }, { label: 'Keep it at 0', cls: 'secondary', value: 'keep' }]);
+      if (keep === 'rm') { s.lines.splice(s.lines.indexOf(line), 1); line = null; }
     }
-    save(); session(); toast(item + ' is now ' + (existing.qty || 0)); return;
+    save(); session(); toast(item + (u.ret ? ' returned to stock: ' : ' used: ') + fmtQty(line ? Math.abs(line.qty) : 0)); return;
   }
   const q = await askQty(item, m, 'Quantity');
   if (q == null) return;
-  changed(s); s.lines.push({ item, desc: m ? m.desc : '', mfr: m ? m.mfr : '', qty: q, known: !!m, at: Date.now() });
-  save(); session(); toast('Added ' + fmtQty(q) + ' × ' + item);
+  applyQty(s, item, meta, q < 0, 'add', Math.abs(q));
+  save(); session(); toast((q < 0 ? 'Return to stock ' : 'Added ') + fmtQty(Math.abs(q)) + ' × ' + item);
 }
 
-function askQty(item, m, label, start) {
+// Each item can have two lines on a job: what was used, and (separately) what goes back to stock.
+const isRet = l => !!l.ret || l.qty < 0;
+const lineFor = (s, item, ret) => s.lines.find(l => norm(l.item) === norm(item) && isRet(l) === !!ret);
+const onJob = (used, ret) => 'Used on this job: <b>' + fmtQty(used ? used.qty : 0) + '</b>' + (ret ? '<br>Returned to stock: <b>' + fmtQty(Math.abs(ret.qty)) + '</b>' : '');
+// Add to or remove from the used line (ret=false) or the return-to-stock line (ret=true). Returns the line, or null if nothing changed.
+function applyQty(s, item, meta, ret, op, q) {
+  const line = lineFor(s, item, ret);
+  const have = line ? Math.abs(line.qty) : 0;
+  const next = Math.round((op === 'rm' ? have - q : have + q) * 1000) / 1000;
+  if (!(q > 0) || next < 0) return null;
+  changed(s);
+  if (!line) { const l = { item, desc: meta.desc, mfr: meta.mfr, qty: ret ? -next : next, known: meta.known, at: Date.now() }; if (ret) l.ret = true; s.lines.push(l); return l; }
+  line.qty = ret ? -next : next; if (ret) line.ret = true;
+  return line;
+}
+
+// For an item already on the job: how many, whether it's the return-to-stock line, and Add or Remove.
+function askUpdate(item, m, used, ret) {
+  return new Promise(res => {
+    const perFt = m && /per ft/i.test(m.desc);
+    modal('<h3 class="mono">' + esc(item) + '</h3><div class="muted">' + esc(m ? m.desc : 'Not on the material sheet') + '<br>' + onJob(used, ret) + '</div>' +
+      '<label>How many' + (perFt ? ' (feet)' : '') + '</label>' +
+      '<input id="qIn" type="text" inputmode="decimal" value="1">' +
+      '<div class="stepper"><button data-d="-1">−1</button><button data-d="1">+1</button><button data-d="5">+5</button><button data-d="10">+10</button></div>' +
+      '<label class="toggle"><input type="checkbox" id="rts"> Return to stock (separate line)</label>' +
+      '<p class="muted" id="qNote"></p>' +
+      '<div id="qErr" class="banner red" style="margin:8px 0 0" hidden></div>' +
+      '<div class="row"><button class="btn" id="qAdd">Add</button><button class="btn danger" id="qRm">Remove</button></div>' +
+      '<button class="btn secondary" id="qCancel">Cancel</button>',
+      (bg, close) => {
+        const inp = bg.querySelector('#qIn'), rts = bg.querySelector('#rts'), err = bg.querySelector('#qErr');
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+        const have = () => { const l = rts.checked ? ret : used; return l ? Math.abs(l.qty) : 0; };
+        const note = () => { err.hidden = true; bg.querySelector('#qNote').innerHTML = rts.checked ? 'Add or remove from the amount <b>returned to stock</b> (now ' + fmtQty(have()) + ').' : 'Add or remove from the amount <b>used</b> (now ' + fmtQty(have()) + ').'; };
+        rts.onchange = note; note();
+        bg.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const v = parseFloat(inp.value) || 0; inp.value = fmtQty(Math.max(0, v + (+b.dataset.d))); });
+        bg.querySelector('#qCancel').onclick = () => { close(); res(null); };
+        const go = op => {
+          const q = Math.abs(parseQty(inp.value));
+          if (!isFinite(q) || q === 0) { err.textContent = 'Enter how many.'; err.hidden = false; return; }
+          if (op === 'rm' && q > have()) { err.textContent = have() ? 'Only ' + fmtQty(have()) + ' to remove.' : 'There is nothing to remove.'; err.hidden = false; return; }
+          close(); res({ q, ret: rts.checked, op });
+        };
+        bg.querySelector('#qAdd').onclick = () => go('add');
+        bg.querySelector('#qRm').onclick = () => go('rm');
+      });
+  });
+}
+
+// hideRts: when editing a line, it stays a used line or a return-to-stock line.
+function askQty(item, m, label, start, hideRts) {
   return new Promise(res => {
     const perFt = m && /per ft/i.test(m.desc);
     const init = start != null ? start : 1;
@@ -325,7 +376,7 @@ function askQty(item, m, label, start) {
       '<label>' + esc(label) + (perFt ? ' (feet)' : '') + '</label>' +
       '<input id="qIn" type="text" inputmode="decimal" value="' + fmtQty(Math.abs(init)) + '">' +
       '<div class="stepper"><button data-d="-1">−1</button><button data-d="1">+1</button><button data-d="5">+5</button><button data-d="10">+10</button></div>' +
-      '<label class="toggle"><input type="checkbox" id="rts" ' + (init < 0 ? 'checked' : '') + '> Return to stock (makes it negative)</label>' +
+      (hideRts ? '' : '<label class="toggle"><input type="checkbox" id="rts" ' + (init < 0 ? 'checked' : '') + '> Return to stock (makes it negative)</label>') +
       '<button class="btn" id="qOk">Save</button><button class="btn secondary" id="qCancel">Cancel</button>',
       (bg, close) => {
         const inp = bg.querySelector('#qIn');
@@ -336,6 +387,7 @@ function askQty(item, m, label, start) {
           const txt = inp.value.trim();
           let v = parseQty(txt);
           if (!isFinite(v) || v === 0) { toast('Enter a quantity'); return; }
+          if (hideRts) { close(); res(Math.abs(v)); return; }
           if (txt.startsWith('-')) bg.querySelector('#rts').checked = true;
           v = Math.abs(v) * (bg.querySelector('#rts').checked ? -1 : 1);
           close(); res(v);
@@ -346,9 +398,9 @@ function askQty(item, m, label, start) {
 
 async function editLine(i) {
   const s = cur(); const l = s.lines[i]; if (!l) return;
-  const v = await choose(esc(l.item), esc(l.desc) + '<br>Quantity: <b>' + fmtQty(l.qty) + '</b>',
+  const v = await choose(esc(l.item), esc(l.desc) + '<br>' + (isRet(l) ? 'Returned to stock: <b>' + fmtQty(Math.abs(l.qty)) : 'Quantity used: <b>' + fmtQty(l.qty)) + '</b>',
     [{ label: 'Change quantity', value: 'q' }, { label: 'Remove from list', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
-  if (v === 'q') { const q = await askQty(l.item, findMaterial(l.item), 'Total quantity', l.qty); if (q != null) { changed(s); l.qty = q; save(); session(); } }
+  if (v === 'q') { const r = isRet(l); const q = await askQty(l.item, findMaterial(l.item), r ? 'Total returned to stock' : 'Total used', l.qty, true); if (q != null) { changed(s); l.qty = r ? -q : q; save(); session(); } }
   if (v === 'rm') { changed(s); s.lines.splice(i, 1); save(); session(); }
 }
 
@@ -475,7 +527,7 @@ function buildCSV(s) {
     rows = s.lines.map(l => [s.job.num, s.job.name, l.room, l.device, l.mac, l.unverified ? 'CHECK' : '', l.raw, s.date, s.tech, listed]);
   } else {
     head = ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job On List'];
-    rows = s.lines.map(l => [fmtQty(l.qty), l.item, l.qty < 0 ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]);
+    rows = s.lines.map(l => [fmtQty(l.qty), l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]);
   }
   return '\uFEFF' + [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -539,7 +591,7 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
