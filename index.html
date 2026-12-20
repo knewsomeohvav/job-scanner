@@ -77,7 +77,7 @@
 
 // ---------- storage ----------
 const KEY = 'jobscanner_v1';
-const blank = () => ({ tech: { name: '', van: '' }, sessions: [], currentId: null, cache: {} });
+const blank = () => ({ tech: { name: '', van: '' }, sessions: [], currentId: null, cache: {}, emails: [] });
 let S;
 try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = blank(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this phone'); } }
@@ -85,6 +85,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 // ---------- data files ----------
 let CONFIG = { companyName: '', sendToEmail: '' };
 let MATERIALS = new Map();   // item# upper -> {item, desc, mfr, cat}
+let LOOSE = new Map();       // item# with spaces, punctuation and a trailing "(COLOR)" removed -> material (null if two items collide)
 let JOBS = [];               // {num, name}
 
 function parseCSV(text) {
@@ -105,31 +106,63 @@ function parseCSV(text) {
   row.push(f); if (row.some(v => v.trim() !== '')) rows.push(row);
   return rows;
 }
+const LOAD_TIMEOUT_MS = 3000;   // on weak signal, stop waiting and use the saved copy
 async function loadText(name) {
-  try {
-    const r = await fetch(name + '?t=' + Date.now(), { cache: 'no-store' });
+  const saved = () => S.cache[name] ? S.cache[name].text : null;
+  const download = fetch(name + '?t=' + Date.now(), { cache: 'no-store' }).then(async r => {
     if (!r.ok) throw new Error(r.status);
     const t = await r.text();
-    S.cache[name] = { text: t, at: Date.now() }; save();
+    S.cache[name] = { text: t, at: Date.now() }; save();   // a slow download still updates the saved copy for next time
     return t;
-  } catch (e) {
-    return S.cache[name] ? S.cache[name].text : null;
-  }
+  });
+  // With no saved copy yet there is nothing to fall back on, so wait for the download.
+  if (saved() == null) return download.catch(() => null);
+  const timeout = new Promise(res => setTimeout(() => res(null), LOAD_TIMEOUT_MS));
+  try { const t = await Promise.race([download, timeout]); return t != null ? t : saved(); }
+  catch (e) { return saved(); }
 }
 async function loadData() {
   const [c, m, j] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('jobs.csv')]);
   if (c) { try { CONFIG = Object.assign(CONFIG, JSON.parse(c)); } catch (e) {} }
   MATERIALS = new Map();
   if (m) parseCSV(m).slice(1).forEach(r => { const it = (r[0] || '').trim(); if (it) MATERIALS.set(norm(it), { item: it, desc: (r[1] || '').trim(), mfr: (r[2] || '').trim(), cat: (r[3] || '').trim() }); });
+  buildLoose();
   JOBS = [];
   if (j) parseCSV(j).slice(1).forEach(r => { const n = (r[0] || '').trim(); if (n) JOBS.push({ num: n, name: (r[1] || '').trim() }); });
 }
 const norm = s => String(s).trim().replace(/\s+/g, ' ').toUpperCase();
+const loose = s => norm(s).replace(/\s*\([^)]*\)$/, '').replace(/[^0-9A-Z]/g, '');
+function buildLoose() {
+  LOOSE = new Map();
+  const add = (key, m) => { if (!key) return; LOOSE.set(key, LOOSE.has(key) && LOOSE.get(key) !== m ? null : m); };
+  MATERIALS.forEach(m => {
+    add(loose(m.item), m);
+    // Sheet rows like "... - New # AXCOMP-BLK": stickers may carry the new number.
+    const nw = m.desc.match(/New\s*#\s*([A-Za-z0-9][A-Za-z0-9 .\-\/]*)/i);
+    if (nw) add(loose(nw[1]), m);
+  });
+}
+// Exact match first, then ignore spaces, dashes and a "(WHITE)"-style colour note, so "COM3400" finds "COM 3400".
+const findMaterial = code => MATERIALS.get(norm(code)) || LOOSE.get(loose(code)) || null;
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
+const validEmail = e => /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(String(e || '').trim());
+// config.json's sendToEmail is only a suggestion for a phone that hasn't sent anything yet; the placeholder is ignored.
+const defaultEmail = () => validEmail(CONFIG.sendToEmail) && !/@yourcompany\./i.test(CONFIG.sendToEmail) ? CONFIG.sendToEmail.trim() : '';
+// Most recently used first, at most 8, no duplicates (ignoring case).
+function rememberEmail(e) { e = e.trim(); S.emails = [e].concat((S.emails || []).filter(x => x.toLowerCase() !== e.toLowerCase())).slice(0, 8); }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cur = () => S.sessions.find(s => s.id === S.currentId);
+// Any change to a job that was already sent moves it back to "Not sent yet".
+function changed(s) { if (s.sent) { s.sent = false; s.resend = true; } }
+// "1,000" is a thousands separator (1000); a lone "2,5" is read as 2.5.
+function parseQty(txt) {
+  let t = String(txt).trim().replace(/\s+/g, '');
+  if (/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^[-+]?\d*,\d+$/.test(t)) t = t.replace(',', '.');
+  return parseFloat(t);
+}
 const fmtQty = q => (Math.round(q * 1000) / 1000).toString();
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 function beep() { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} }
@@ -189,7 +222,7 @@ function sessBtn(s) {
   const n = s.lines.length;
   return '<button class="listbtn" data-sess="' + s.id + '"><b>' + esc(s.job.num) + '</b> ' + esc(s.job.name) +
     '<br><span class="muted">' + (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' · ' + n + ' line' + (n === 1 ? '' : 's') + ' · ' + esc(s.date) +
-    (s.sent ? ' · <span class="pill green">Sent</span>' : '') + '</span></button>';
+    (s.sent ? ' · <span class="pill green">Sent</span>' : '') + (s.resend ? ' · <span class="pill amber">Changed since sent</span>' : '') + '</span></button>';
 }
 
 function startJob(type) {
@@ -232,7 +265,8 @@ function session() {
   if (s.type === 'mac') return macSession(s);
   const total = s.lines.length;
   $('main').innerHTML =
-    (s.sent ? '<div class="banner amber">This job was already sent. Changes will need to be sent again.</div>' : '') +
+    (s.sent ? '<div class="banner amber">This job was already sent. Any change moves it back to "Not sent yet".</div>' : '') +
+    (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
     (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
     '<div class="card"><h2>Materials (' + total + ')</h2>' +
     (total ? '<div>' + s.lines.slice().reverse().map(l => {
@@ -256,7 +290,7 @@ function session() {
 async function materialCode(raw) {
   const s = cur(); const code = String(raw).trim().replace(/\s+/g, ' ');
   if (!code) return;
-  const m = MATERIALS.get(norm(code));
+  const m = findMaterial(code);
   if (!m) {
     const v = await choose('Not on the material sheet', 'Scanned: <b class="mono">' + esc(code) + '</b><br>This isn\'t on the material sheet. The office will see it flagged.',
       [{ label: 'Add it anyway', value: 'add' }, { label: 'Cancel scan', cls: 'secondary', value: null }]);
@@ -270,7 +304,7 @@ async function materialCode(raw) {
     if (!v) return;
     const q = await askQty(item, m, 'Quantity to add to ' + fmtQty(existing.qty));
     if (q == null) return;
-    existing.qty = Math.round((existing.qty + q) * 1000) / 1000;
+    changed(s); existing.qty = Math.round((existing.qty + q) * 1000) / 1000;
     if (existing.qty === 0) {
       const keep = await choose('Quantity is now 0', esc(item) + ' adds up to 0 on this job.', [{ label: 'Remove it from the list', value: 'rm' }, { label: 'Keep it at 0', cls: 'secondary', value: 'keep' }]);
       if (keep === 'rm') s.lines.splice(s.lines.indexOf(existing), 1);
@@ -279,7 +313,7 @@ async function materialCode(raw) {
   }
   const q = await askQty(item, m, 'Quantity');
   if (q == null) return;
-  s.lines.push({ item, desc: m ? m.desc : '', mfr: m ? m.mfr : '', qty: q, known: !!m, at: Date.now() });
+  changed(s); s.lines.push({ item, desc: m ? m.desc : '', mfr: m ? m.mfr : '', qty: q, known: !!m, at: Date.now() });
   save(); session(); toast('Added ' + fmtQty(q) + ' × ' + item);
 }
 
@@ -299,8 +333,8 @@ function askQty(item, m, label, start) {
         bg.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const v = parseFloat(inp.value) || 0; inp.value = fmtQty(Math.max(0, v + (+b.dataset.d))); });
         bg.querySelector('#qCancel').onclick = () => { close(); res(null); };
         bg.querySelector('#qOk').onclick = () => {
-          let txt = inp.value.trim().replace(',', '.');
-          let v = parseFloat(txt);
+          const txt = inp.value.trim();
+          let v = parseQty(txt);
           if (!isFinite(v) || v === 0) { toast('Enter a quantity'); return; }
           if (txt.startsWith('-')) bg.querySelector('#rts').checked = true;
           v = Math.abs(v) * (bg.querySelector('#rts').checked ? -1 : 1);
@@ -314,8 +348,8 @@ async function editLine(i) {
   const s = cur(); const l = s.lines[i]; if (!l) return;
   const v = await choose(esc(l.item), esc(l.desc) + '<br>Quantity: <b>' + fmtQty(l.qty) + '</b>',
     [{ label: 'Change quantity', value: 'q' }, { label: 'Remove from list', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
-  if (v === 'q') { const q = await askQty(l.item, MATERIALS.get(norm(l.item)), 'Total quantity', l.qty); if (q != null) { l.qty = q; save(); session(); } }
-  if (v === 'rm') { s.lines.splice(i, 1); save(); session(); }
+  if (v === 'q') { const q = await askQty(l.item, findMaterial(l.item), 'Total quantity', l.qty); if (q != null) { changed(s); l.qty = q; save(); session(); } }
+  if (v === 'rm') { changed(s); s.lines.splice(i, 1); save(); session(); }
 }
 
 function manualItem() {
@@ -341,13 +375,15 @@ function normalizeMac(raw) {
   let s = String(raw).trim().replace(/^\s*MAC\s*(ADDRESS|ADDR)?\s*[:#=\-]?\s*/i, '');
   const hex = s.replace(/[^0-9A-Fa-f]/g, '');
   if (hex.length === 12 && /^[0-9A-Fa-f:\-. ]+$/.test(s)) return hex.toUpperCase().match(/.{2}/g).join(':');
-  const m = String(raw).match(/(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])/);
-  if (m) return m[0].replace(/[^0-9A-Fa-f]/g, '').toUpperCase().match(/.{2}/g).join(':');
+  // No lookbehind here: older iPhones (before iOS 16.4) can't read it and the whole app would fail to load.
+  const m = String(raw).match(/(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?:^|[^0-9A-Fa-f])([0-9A-Fa-f]{12})(?![0-9A-Fa-f])/);
+  if (m) return (m[1] || m[0]).replace(/[^0-9A-Fa-f]/g, '').toUpperCase().match(/.{2}/g).join(':');
   return null;
 }
 function macSession(s) {
   $('main').innerHTML =
-    (s.sent ? '<div class="banner amber">This job was already sent. Changes will need to be sent again.</div>' : '') +
+    (s.sent ? '<div class="banner amber">This job was already sent. Any change moves it back to "Not sent yet".</div>' : '') +
+    (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
     (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
     '<div class="card"><h2>Next device</h2>' +
     '<label>Room</label><input id="room" value="' + esc(s.room || '') + '" placeholder="e.g. Gym">' +
@@ -364,22 +400,31 @@ function macSession(s) {
   setBottom('<button class="btn big" id="scanBtn">Scan MAC</button>', () => $('scanBtn').onclick = () => {
     keep();
     if (!s.room || !s.device) { toast('Fill in the room and device first'); return; }
-    scan(code => macCode(code));
+    scan((code, fmt) => macCode(code, fmt));
   });
   document.querySelectorAll('[data-l]').forEach(d => d.onclick = async () => {
     const l = s.lines[+d.dataset.l];
     const v = await choose(esc(l.mac), esc(l.room) + ' · ' + esc(l.device) + (l.raw !== l.mac ? '<br>Scanned as: <span class="mono">' + esc(l.raw) + '</span>' : ''),
       [{ label: 'Remove', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
-    if (v === 'rm') { s.lines.splice(+d.dataset.l, 1); save(); session(); }
+    if (v === 'rm') { changed(s); s.lines.splice(+d.dataset.l, 1); save(); session(); }
   });
   $('send').onclick = sendJob; $('del').onclick = deleteJob;
 }
-async function macCode(raw) {
+// A 12-digit UPC is also 12 valid hex characters, so product barcodes need a second look.
+const looksLikeProductCode = (raw, fmt) => /UPC|EAN/i.test(fmt || '') || /^\d{12,13}$/.test(String(raw).trim());
+async function macCode(raw, fmt) {
   const s = cur(); let mac = normalizeMac(raw); let unverified = false;
+  if (mac && looksLikeProductCode(raw, fmt)) {
+    const v = await choose('This looks like a product barcode', 'Scanned: <b class="mono">' + esc(raw) + '</b><br>That is probably the UPC on the box or label, not the MAC address.',
+      [{ label: 'Scan again', value: 'again' }, { label: 'Keep it (marked Check)', cls: 'secondary', value: 'keep' }, { label: 'Cancel', cls: 'secondary', value: null }]);
+    if (v === 'again') return scan((c, f) => macCode(c, f));
+    if (v !== 'keep') return;
+    unverified = true;
+  }
   if (!mac) {
     const v = await choose("That doesn't look like a MAC address", 'Scanned: <b class="mono">' + esc(raw) + '</b><br>It may be the serial or part number barcode next to it.',
       [{ label: 'Scan again', value: 'again' }, { label: 'Keep it anyway', cls: 'secondary', value: 'keep' }, { label: 'Cancel', cls: 'secondary', value: null }]);
-    if (v === 'again') return scan(c => macCode(c));
+    if (v === 'again') return scan((c, f) => macCode(c, f));
     if (v !== 'keep') return;
     mac = String(raw).trim(); unverified = true;
   }
@@ -389,7 +434,7 @@ async function macCode(raw) {
       [{ label: 'Cancel scan', value: null }, { label: 'Add it again', cls: 'secondary', value: 'add' }]);
     if (!v) return;
   }
-  s.lines.push({ room: s.room, device: s.device, mac, raw: String(raw).trim(), unverified, at: Date.now() });
+  changed(s); s.lines.push({ room: s.room, device: s.device, mac, raw: String(raw).trim(), unverified, at: Date.now() });
   s.device = ''; save(); session(); toast(mac + ' saved');
   setTimeout(() => $('device') && $('device').focus(), 100);
 }
@@ -404,13 +449,20 @@ function scan(onCode) {
   let done = false;
   const F = Html5QrcodeSupportedFormats;
   qr = new Html5Qrcode('reader', { formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.EAN_13, F.UPC_A, F.ITF], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
-  const stop = async () => { try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
+  let starting = null;
+  // Hide at once, but wait for the camera to finish starting before stopping it, or it can stay on after Cancel.
+  const stop = async () => { wrap.style.display = 'none'; try { await starting; } catch (e) {} try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
   $('scanCancel').onclick = () => { done = true; stop(); };
-  qr.start({ facingMode: 'environment' },
+  starting = qr.start({ facingMode: 'environment' },
     { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.4, w * 0.5)) }) },
-    text => { if (done) return; done = true; beep(); stop().then(() => onCode(text)); },
+    (text, result) => {
+      if (done) return; done = true; beep();
+      const fmt = result && result.result && result.result.format ? result.result.format.formatName : '';
+      stop().then(() => onCode(text, fmt));
+    },
     () => {}
-  ).catch(err => { stop(); toast('Camera not available: allow camera access for this site.'); });
+  );
+  starting.catch(err => { const cancelled = done; done = true; stop(); if (!cancelled) toast('Camera not available: allow camera access for this site.'); });
 }
 
 // ---------- export & send ----------
@@ -437,20 +489,46 @@ async function sendJob() {
   const subject = (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' - Job ' + s.job.num + ' ' + s.job.name;
   const file = new File([csv], name, { type: 'text/csv' });
   let shared = false;
-  const proceed = await choose('Send to the office', 'Next, pick <b>Mail</b> and send it to:<br><b class="mono" style="font-size:17px">' + esc(CONFIG.sendToEmail || '(email not set)') + '</b><br>The file is attached for you.',
-    [{ label: 'Continue', value: true }, { label: 'Cancel', cls: 'secondary', value: false }]);
-  if (!proceed) return;
+  const to = await askRecipient(s);
+  if (!to) return;
+  rememberEmail(to); s.sentTo = to; save();
+  // Browsers can't fill in the To line when attaching a file, so copy the address for the tech to paste.
+  // Not awaited: iPhone only allows the Share sheet straight after the tap.
+  try { navigator.clipboard && navigator.clipboard.writeText(to).catch(() => {}); } catch (e) {}
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: subject, text: subject }); shared = true; }
     catch (e) { if (e.name === 'AbortError') { toast('Not sent'); return; } }
   }
   if (!shared) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    await choose('File saved', 'Sharing isn\'t available here, so the file was downloaded. Attach <b>' + esc(name) + '</b> to an email to <b>' + esc(CONFIG.sendToEmail) + '</b>.', [{ label: 'OK', value: true }]);
+    await choose('File saved', 'Sharing isn\'t available here, so the file was downloaded. Attach <b>' + esc(name) + '</b> to an email to <b>' + esc(to) + '</b>.', [{ label: 'OK', value: true }]);
   }
   const ok = await choose('Did it send?', 'Mark this job as sent? It stays on the phone under "Recently sent" in case it has to be sent again.',
     [{ label: 'Yes, mark as sent', value: true }, { label: 'No, not yet', cls: 'secondary', value: false }]);
-  if (ok) { s.sent = true; s.sentAt = Date.now(); prune(); save(); home(); toast('Job marked as sent'); }
+  if (ok) { s.sent = true; s.resend = false; s.sentAt = Date.now(); prune(); save(); home(); toast('Job marked as sent'); }
+}
+// Ask who to send the job to. Starts with the last address used for this job, then this phone's last address.
+function askRecipient(s) {
+  const start = s.sentTo || (S.emails || [])[0] || defaultEmail();
+  const recent = (S.emails || []).filter(e => e.toLowerCase() !== start.toLowerCase());
+  return new Promise(res => {
+    modal('<h3>Send this job</h3><label for="sendTo">Send to (email address)</label>' +
+      '<input id="sendTo" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="name@company.com" value="' + esc(start) + '">' +
+      '<div id="sendErr" class="banner red" style="margin:8px 0 0" hidden>Enter one full email address, like name@company.com.</div>' +
+      (recent.length ? '<label>Recently used</label>' + recent.map((e, i) => '<button class="btn secondary mono" data-r="' + i + '" style="text-align:left">' + esc(e) + '</button>').join('') : '') +
+      '<p class="muted">Next, pick <b>Mail</b> or <b>Outlook</b>. The file is attached for you. The address is copied, so tap the <b>To</b> line and paste it.</p>' +
+      '<button class="btn" id="sendGo">Continue</button><button class="btn secondary" id="sendCancel">Cancel</button>',
+      (bg, close) => {
+        const inp = bg.querySelector('#sendTo');
+        bg.querySelectorAll('button[data-r]').forEach(b => b.onclick = () => { inp.value = recent[+b.dataset.r]; bg.querySelector('#sendErr').hidden = true; });
+        bg.querySelector('#sendCancel').onclick = () => { close(); res(null); };
+        bg.querySelector('#sendGo').onclick = () => {
+          const v = inp.value.trim();
+          if (!validEmail(v)) { bg.querySelector('#sendErr').hidden = false; inp.focus(); return; }
+          close(); res(v);
+        };
+      });
+  });
 }
 async function deleteJob() {
   const s = cur();
@@ -461,7 +539,9 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, session, loadData };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed };
+// Ask the phone to keep saved jobs even when it is short on space.
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 loadData().then(() => { const s = cur(); s ? session() : home(); });
 })();

@@ -7,7 +7,7 @@
 | `index.html` | The app | Nobody (send changes to Claude) |
 | `sw.js` | Lets the app work with no signal | Nobody |
 | `manifest.json`, `icon.png` | Home-screen name and icon | Nobody |
-| `config.json` | Company name and the **email address jobs are sent to** | Office, once |
+| `config.json` | Company name, and optionally a **suggested email address** for phones that haven't sent a job yet | Office, once |
 | `jobs.csv` | List of active jobs techs pick from | Office, whenever jobs start/finish |
 | `materials.csv` | The material sheet (item #, description, manufacturer, category) | Office, when the material sheet changes |
 
@@ -19,9 +19,13 @@
 4. Go to **Settings → Pages**. Under *Branch*, choose **main** and **/ (root)**, then **Save**.
 5. After a minute or two the page shows your link, like `https://yourname.github.io/job-scanner/`.
 
-## 2. Set the email address
+## 2. Email address (optional)
 
-On GitHub, open `config.json` → pencil icon → change `sendToEmail` to the mailbox jobs should go to → **Commit changes**.
+Techs type in who each job goes to when they tap **Send**, so jobs can go to different people. The phone remembers recently used addresses so they can tap one instead of typing it.
+
+If most jobs go to one mailbox, you can suggest it: on GitHub, open `config.json` → pencil icon → change `sendToEmail` to that address → **Commit changes**. It's filled in on a phone that hasn't sent anything yet. Leave it as `materials@yourcompany.com` to suggest nothing.
+
+The phone can't fill in the email's **To** line itself when a file is attached. The app copies the address, so the tech taps **To** and pastes it.
 
 ## 3. Put it on each phone
 
@@ -56,6 +60,8 @@ Tip: you can edit the CSV in Excel, then on GitHub use **Add file → Upload fil
 4. Add step **Apply to each** over *Attachments* → inside it **Create file** (OneDrive for Business):
    Folder = `/Job Material Scans`, File name = *Attachments Name*, File content = *Attachments Content*.
 5. Save. Send a test job from a phone and check the file lands in the folder.
+
+The flow only saves jobs sent to the mailbox it watches. If a tech sends a job to someone else, have them **Cc** that mailbox so it's still saved to OneDrive.
 
 ## 7. Moving to Azure later
 

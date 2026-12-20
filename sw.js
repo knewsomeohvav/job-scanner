@@ -1,6 +1,7 @@
 // Job Scanner service worker: lets the app open and scan with no signal.
-// Bump VERSION whenever index.html changes so phones pick up the new version.
-const VERSION = 'v1';
+// App files are fetched network-first, so updates arrive on their own. Bump VERSION when this file
+// or the list below changes, so phones install a fresh saved copy and clear the old one.
+const VERSION = 'v2';
 const CACHE = 'jobscanner-' + VERSION;
 const LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
 const SHELL = ['./', './index.html', './manifest.json', './icon.png', './config.json', './materials.csv', './jobs.csv'];
@@ -29,5 +30,10 @@ self.addEventListener('fetch', e => {
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(new Request(url.pathname), copy)); }
     return r;
-  }).catch(() => caches.match(new Request(url.pathname)).then(hit => hit || caches.match('./index.html'))));
+  }).catch(() => caches.match(new Request(url.pathname)).then(hit => {
+    if (hit) return hit;
+    // Only page loads fall back to the app itself. A data file that was never saved must fail, so the
+    // app uses its own saved copy instead of reading this page as a job list.
+    return e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error();
+  })));
 });
