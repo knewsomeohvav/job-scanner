@@ -121,6 +121,7 @@ vm.runInContext(code, ctx);
   assert.strictEqual(J.nextDeviceName(mj, 'DEC'), 'DEC-06', 'next after highest, ignoring case');
   assert.strictEqual(J.nextDeviceName(mj, 'DSP'), 'DSP-01', 'DSP-AVB names do not count as DSP');
   assert.strictEqual(J.nextDeviceName(mj, 'DSP-AVB'), 'DSP-AVB-08');
+  assert.ok(/\[hidden\]\s*\{\s*display:none !important/.test(html), 'hidden attribute always hides');
   // dark mode styles exist
   assert.ok(/prefers-color-scheme: dark/.test(html), 'dark mode CSS');
   // recipient email: techs type it in; no warning on the home screen
