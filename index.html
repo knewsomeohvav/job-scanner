@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Job Scanner">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Job Scanner</title>
+<style>
+  :root { --brand:#1f3a5f; --accent:#2f6fb3; --bg:#f3f5f8; --card:#fff; --text:#1b2430; --muted:#667085; --red:#b42318; --redbg:#fef3f2; --amber:#b54708; --amberbg:#fffaeb; --green:#067647; --greenbg:#ecfdf3; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); font-size:16px; }
+  header { background:var(--brand); color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header button { background:transparent; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; }
+  main { padding:16px; padding-bottom:calc(120px + env(safe-area-inset-bottom)); max-width:640px; margin:0 auto; }
+  .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; box-shadow:0 1px 2px rgba(16,24,40,.06); }
+  .card h2 { font-size:16px; margin:0 0 10px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; font-weight:600; }
+  input, select { width:100%; font-size:17px; padding:11px 12px; border:1px solid #d0d5dd; border-radius:10px; background:#fff; color:var(--text); }
+  button.btn { width:100%; font-size:17px; font-weight:600; padding:14px; border-radius:12px; border:none; background:var(--accent); color:#fff; margin-top:10px; }
+  button.btn.secondary { background:#e4e9f0; color:var(--text); }
+  button.btn.danger { background:var(--redbg); color:var(--red); }
+  button.btn.big { font-size:20px; padding:20px; }
+  button:disabled { opacity:.5; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .muted { color:var(--muted); font-size:14px; }
+  .pill { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; }
+  .pill.red { background:var(--redbg); color:var(--red); }
+  .pill.amber { background:var(--amberbg); color:var(--amber); }
+  .pill.green { background:var(--greenbg); color:var(--green); }
+  .line { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid #eef0f3; }
+  .line:first-child { border-top:none; }
+  .qty { font-size:20px; font-weight:700; min-width:56px; text-align:right; }
+  .qty.neg { color:var(--red); }
+  .line .info { flex:1; min-width:0; }
+  .line .item { font-weight:700; word-break:break-all; }
+  .line .desc { font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .bottombar { position:fixed; left:0; right:0; bottom:0; background:var(--card); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -2px 8px rgba(16,24,40,.08); z-index:4; }
+  .bottombar .inner { max-width:640px; margin:0 auto; display:flex; gap:10px; }
+  .bottombar button.btn { margin-top:0; }
+  .modal-bg { position:fixed; inset:0; background:rgba(16,24,40,.55); display:flex; align-items:flex-end; justify-content:center; z-index:20; }
+  .modal { background:var(--card); width:100%; max-width:640px; border-radius:16px 16px 0 0; padding:20px 16px calc(20px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
+  .modal h3 { margin:0 0 6px; font-size:19px; }
+  .scanner { position:fixed; inset:0; background:#000; z-index:30; display:flex; flex-direction:column; }
+  .scanner #reader { flex:1; width:100%; }
+  .scanner .bar { padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; background:#000; }
+  .scanner .hint { color:#fff; text-align:center; padding:calc(14px + env(safe-area-inset-top)) 16px 8px; font-size:15px; }
+  .toggle { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid #d0d5dd; border-radius:10px; margin-top:12px; font-weight:600; }
+  .toggle input { width:24px; height:24px; }
+  .stepper { display:flex; gap:8px; margin-top:8px; }
+  .stepper button { flex:1; font-size:18px; padding:10px; border-radius:10px; border:1px solid #d0d5dd; background:#fff; }
+  .banner { padding:10px 12px; border-radius:10px; font-size:14px; margin-bottom:12px; }
+  .banner.amber { background:var(--amberbg); color:var(--amber); }
+  .banner.red { background:var(--redbg); color:var(--red); }
+  .homegrid button.btn { text-align:left; }
+  .homegrid .sub { display:block; font-size:13px; font-weight:400; opacity:.85; margin-top:2px; }
+  .listbtn { display:block; width:100%; text-align:left; background:#fff; border:1px solid #e4e7ec; border-radius:10px; padding:12px; margin-top:8px; font-size:15px; color:var(--text); }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(100px + env(safe-area-inset-bottom)); background:#101828; color:#fff; padding:10px 16px; border-radius:999px; font-size:14px; z-index:40; max-width:90%; text-align:center; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Job Scanner</h1><button id="headerBtn" hidden></button></header>
+<main id="main"></main>
+<div class="bottombar" id="bottombar" hidden><div class="inner" id="bottomInner"></div></div>
+<div id="overlay"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function () {
+'use strict';
+
+// ---------- storage ----------
+const KEY = 'jobscanner_v1';
+const blank = () => ({ tech: { name: '', van: '' }, sessions: [], currentId: null, cache: {} });
+let S;
+try { S = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = blank(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save on this phone'); } }
+
+// ---------- data files ----------
+let CONFIG = { companyName: '', sendToEmail: '' };
+let MATERIALS = new Map();   // item# upper -> {item, desc, mfr, cat}
+let JOBS = [];               // {num, name}
+
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = ''; if (row.some(v => v.trim() !== '')) rows.push(row); row = [];
+    } else f += c;
+  }
+  row.push(f); if (row.some(v => v.trim() !== '')) rows.push(row);
+  return rows;
+}
+async function loadText(name) {
+  try {
+    const r = await fetch(name + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const t = await r.text();
+    S.cache[name] = { text: t, at: Date.now() }; save();
+    return t;
+  } catch (e) {
+    return S.cache[name] ? S.cache[name].text : null;
+  }
+}
+async function loadData() {
+  const [c, m, j] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('jobs.csv')]);
+  if (c) { try { CONFIG = Object.assign(CONFIG, JSON.parse(c)); } catch (e) {} }
+  MATERIALS = new Map();
+  if (m) parseCSV(m).slice(1).forEach(r => { const it = (r[0] || '').trim(); if (it) MATERIALS.set(norm(it), { item: it, desc: (r[1] || '').trim(), mfr: (r[2] || '').trim(), cat: (r[3] || '').trim() }); });
+  JOBS = [];
+  if (j) parseCSV(j).slice(1).forEach(r => { const n = (r[0] || '').trim(); if (n) JOBS.push({ num: n, name: (r[1] || '').trim() }); });
+}
+const norm = s => String(s).trim().replace(/\s+/g, ' ').toUpperCase();
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cur = () => S.sessions.find(s => s.id === S.currentId);
+const fmtQty = q => (Math.round(q * 1000) / 1000).toString();
+function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+function beep() { try { navigator.vibrate && navigator.vibrate(80); } catch (e) {} }
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+function modal(html, onMount) {
+  const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal">' + html + '</div>';
+  $('overlay').appendChild(bg);
+  const close = () => bg.remove();
+  onMount && onMount(bg, close);
+  return close;
+}
+function choose(title, body, buttons) {   // buttons: [{label, cls, value}]
+  return new Promise(res => {
+    modal('<h3>' + title + '</h3><div class="muted">' + body + '</div>' +
+      buttons.map((b, i) => '<button class="btn ' + (b.cls || '') + '" data-i="' + i + '">' + esc(b.label) + '</button>').join(''),
+      (bg, close) => bg.querySelectorAll('button[data-i]').forEach(btn => btn.onclick = () => { close(); res(buttons[+btn.dataset.i].value); }));
+  });
+}
+
+// ---------- layout ----------
+function setHeader(title, btnLabel, btnFn) {
+  $('title').textContent = title;
+  const b = $('headerBtn');
+  if (btnLabel) { b.hidden = false; b.textContent = btnLabel; b.onclick = btnFn; } else b.hidden = true;
+}
+function setBottom(html, wire) {
+  if (!html) { $('bottombar').hidden = true; $('bottomInner').innerHTML = ''; return; }
+  $('bottombar').hidden = false; $('bottomInner').innerHTML = html; wire && wire();
+}
+
+// ---------- screens ----------
+function home() {
+  S.currentId = null; save();
+  setHeader(CONFIG.companyName ? CONFIG.companyName + ' Scanner' : 'Job Scanner');
+  setBottom(null);
+  const open = S.sessions.filter(s => !s.sent);
+  const sent = S.sessions.filter(s => s.sent).slice(-10).reverse();
+  $('main').innerHTML =
+    (!S.tech.name ? '<div class="banner amber">Enter your name below before starting a job.</div>' : '') +
+    '<div class="card"><h2>Technician</h2><div class="row"><div><label>Your name</label><input id="techName" value="' + esc(S.tech.name) + '" autocomplete="name"></div>' +
+    '<div style="flex:.5"><label>Van #</label><input id="techVan" value="' + esc(S.tech.van) + '"></div></div></div>' +
+    '<div class="card homegrid"><h2>Start a job</h2>' +
+    '<button class="btn big" id="newMat">Materials used<span class="sub">Scan stickers and enter quantities</span></button>' +
+    '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by room</span></button></div>' +
+    (open.length ? '<div class="card"><h2>Not sent yet</h2>' + open.map(s => sessBtn(s)).join('') + '</div>' : '') +
+    (sent.length ? '<div class="card"><h2>Recently sent</h2>' + sent.map(s => sessBtn(s)).join('') + '</div>' : '') +
+    '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded</p>';
+  const saveTech = () => { S.tech.name = $('techName').value.trim(); S.tech.van = $('techVan').value.trim(); save(); };
+  $('techName').onchange = saveTech; $('techVan').onchange = saveTech;
+  $('newMat').onclick = () => { saveTech(); startJob('materials'); };
+  $('newMac').onclick = () => { saveTech(); startJob('mac'); };
+  document.querySelectorAll('[data-sess]').forEach(b => b.onclick = () => { S.currentId = b.dataset.sess; save(); session(); });
+}
+function sessBtn(s) {
+  const n = s.lines.length;
+  return '<button class="listbtn" data-sess="' + s.id + '"><b>' + esc(s.job.num) + '</b> ' + esc(s.job.name) +
+    '<br><span class="muted">' + (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' · ' + n + ' line' + (n === 1 ? '' : 's') + ' · ' + esc(s.date) +
+    (s.sent ? ' · <span class="pill green">Sent</span>' : '') + '</span></button>';
+}
+
+function startJob(type) {
+  if (!S.tech.name) { toast('Enter your name first'); $('techName') && $('techName').focus(); return; }
+  setHeader(type === 'mac' ? 'New MAC job' : 'New materials job', 'Cancel', home);
+  setBottom(null);
+  $('main').innerHTML = '<div class="card"><h2>Pick the job</h2>' +
+    '<input id="jobSearch" placeholder="Search job # or name" autocomplete="off">' +
+    '<div id="jobList"></div>' +
+    '<button class="btn secondary" id="notListed">Job isn\'t on the list</button></div>';
+  const draw = () => {
+    const q = norm($('jobSearch').value);
+    const list = JOBS.filter(j => !q || norm(j.num + ' ' + j.name).includes(q));
+    $('jobList').innerHTML = list.length ? list.map((j, i) => '<button class="listbtn" data-j="' + JOBS.indexOf(j) + '"><b>' + esc(j.num) + '</b> ' + esc(j.name) + '</button>').join('')
+      : '<p class="muted">No matching jobs. Ask the office to add it, or use "Job isn\'t on the list".</p>';
+    document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => create(type, JOBS[+b.dataset.j], true));
+  };
+  $('jobSearch').oninput = draw; draw();
+  $('notListed').onclick = () => modal(
+    '<h3>Job not on the list</h3><div class="muted">The office will be told this job wasn\'t on the list so they can check it.</div>' +
+    '<label>Job #</label><input id="njNum"><label>Job name</label><input id="njName">' +
+    '<button class="btn" id="njOk">Start job</button><button class="btn secondary" id="njCancel">Cancel</button>',
+    (bg, close) => {
+      bg.querySelector('#njCancel').onclick = close;
+      bg.querySelector('#njOk').onclick = () => {
+        const num = bg.querySelector('#njNum').value.trim(), name = bg.querySelector('#njName').value.trim();
+        if (!num || !name) { toast('Enter both the job # and name'); return; }
+        close(); create(type, { num, name }, false);
+      };
+    });
+}
+function create(type, job, listed) {
+  const s = { id: 'S' + Date.now(), type, job: { num: job.num, name: job.name, listed }, date: today(), tech: S.tech.name, van: S.tech.van, lines: [], sent: false, room: '' };
+  S.sessions.push(s); S.currentId = s.id; save(); session();
+}
+
+function session() {
+  const s = cur(); if (!s) return home();
+  setHeader(s.job.num + ' · ' + s.job.name, 'Home', home);
+  if (s.type === 'mac') return macSession(s);
+  const total = s.lines.length;
+  $('main').innerHTML =
+    (s.sent ? '<div class="banner amber">This job was already sent. Changes will need to be sent again.</div>' : '') +
+    (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
+    '<div class="card"><h2>Materials (' + total + ')</h2>' +
+    (total ? '<div>' + s.lines.slice().reverse().map(l => {
+      const i = s.lines.indexOf(l);
+      return '<div class="line" data-l="' + i + '"><div class="qty' + (l.qty < 0 ? ' neg' : '') + '">' + fmtQty(l.qty) + '</div>' +
+        '<div class="info"><div class="item">' + esc(l.item) + (l.qty < 0 ? ' <span class="pill red">Return to stock</span>' : '') + (!l.known ? ' <span class="pill amber">Not on sheet</span>' : '') + '</div>' +
+        '<div class="desc">' + esc(l.desc || '') + '</div></div></div>';
+    }).join('') + '</div>' : '<p class="muted">Tap <b>Scan</b> to add the first item. Tap any line later to change or remove it.</p>') +
+    '</div>' +
+    '<button class="btn secondary" id="manual">Type an item # (sticker won\'t scan)</button>' +
+    '<button class="btn" id="send" ' + (total ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
+    '<button class="btn danger" id="del">Delete this job</button>';
+  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code)));
+  document.querySelectorAll('[data-l]').forEach(d => d.onclick = () => editLine(+d.dataset.l));
+  $('manual').onclick = manualItem;
+  $('send').onclick = sendJob;
+  $('del').onclick = deleteJob;
+}
+
+// ---------- materials ----------
+async function materialCode(raw) {
+  const s = cur(); const code = String(raw).trim().replace(/\s+/g, ' ');
+  if (!code) return;
+  const m = MATERIALS.get(norm(code));
+  if (!m) {
+    const v = await choose('Not on the material sheet', 'Scanned: <b class="mono">' + esc(code) + '</b><br>This isn\'t on the material sheet. The office will see it flagged.',
+      [{ label: 'Add it anyway', value: 'add' }, { label: 'Cancel scan', cls: 'secondary', value: null }]);
+    if (!v) return;
+  }
+  const item = m ? m.item : code;
+  const existing = s.lines.find(l => norm(l.item) === norm(item));
+  if (existing) {
+    const v = await choose('Already scanned on this job', '<b>' + esc(item) + '</b>' + (m ? '<br>' + esc(m.desc) : '') + '<br>Current quantity: <b>' + fmtQty(existing.qty) + '</b>',
+      [{ label: 'Update quantity (add to it)', value: 'upd' }, { label: 'Cancel scan', cls: 'secondary', value: null }]);
+    if (!v) return;
+    const q = await askQty(item, m, 'Quantity to add to ' + fmtQty(existing.qty));
+    if (q == null) return;
+    existing.qty = Math.round((existing.qty + q) * 1000) / 1000;
+    if (existing.qty === 0) {
+      const keep = await choose('Quantity is now 0', esc(item) + ' adds up to 0 on this job.', [{ label: 'Remove it from the list', value: 'rm' }, { label: 'Keep it at 0', cls: 'secondary', value: 'keep' }]);
+      if (keep === 'rm') s.lines.splice(s.lines.indexOf(existing), 1);
+    }
+    save(); session(); toast(item + ' is now ' + (existing.qty || 0)); return;
+  }
+  const q = await askQty(item, m, 'Quantity');
+  if (q == null) return;
+  s.lines.push({ item, desc: m ? m.desc : '', mfr: m ? m.mfr : '', qty: q, known: !!m, at: Date.now() });
+  save(); session(); toast('Added ' + fmtQty(q) + ' × ' + item);
+}
+
+function askQty(item, m, label, start) {
+  return new Promise(res => {
+    const perFt = m && /per ft/i.test(m.desc);
+    const init = start != null ? start : 1;
+    modal('<h3 class="mono">' + esc(item) + '</h3><div class="muted">' + esc(m ? m.desc : 'Not on the material sheet') + '</div>' +
+      '<label>' + esc(label) + (perFt ? ' (feet)' : '') + '</label>' +
+      '<input id="qIn" type="text" inputmode="decimal" value="' + fmtQty(Math.abs(init)) + '">' +
+      '<div class="stepper"><button data-d="-1">−1</button><button data-d="1">+1</button><button data-d="5">+5</button><button data-d="10">+10</button></div>' +
+      '<label class="toggle"><input type="checkbox" id="rts" ' + (init < 0 ? 'checked' : '') + '> Return to stock (makes it negative)</label>' +
+      '<button class="btn" id="qOk">Save</button><button class="btn secondary" id="qCancel">Cancel</button>',
+      (bg, close) => {
+        const inp = bg.querySelector('#qIn');
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+        bg.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const v = parseFloat(inp.value) || 0; inp.value = fmtQty(Math.max(0, v + (+b.dataset.d))); });
+        bg.querySelector('#qCancel').onclick = () => { close(); res(null); };
+        bg.querySelector('#qOk').onclick = () => {
+          let txt = inp.value.trim().replace(',', '.');
+          let v = parseFloat(txt);
+          if (!isFinite(v) || v === 0) { toast('Enter a quantity'); return; }
+          if (txt.startsWith('-')) bg.querySelector('#rts').checked = true;
+          v = Math.abs(v) * (bg.querySelector('#rts').checked ? -1 : 1);
+          close(); res(v);
+        };
+      });
+  });
+}
+
+async function editLine(i) {
+  const s = cur(); const l = s.lines[i]; if (!l) return;
+  const v = await choose(esc(l.item), esc(l.desc) + '<br>Quantity: <b>' + fmtQty(l.qty) + '</b>',
+    [{ label: 'Change quantity', value: 'q' }, { label: 'Remove from list', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
+  if (v === 'q') { const q = await askQty(l.item, MATERIALS.get(norm(l.item)), 'Total quantity', l.qty); if (q != null) { l.qty = q; save(); session(); } }
+  if (v === 'rm') { s.lines.splice(i, 1); save(); session(); }
+}
+
+function manualItem() {
+  modal('<h3>Type an item #</h3><div class="muted">Start typing and pick from the material sheet.</div>' +
+    '<input id="mIn" autocomplete="off" autocapitalize="characters"><div id="mList"></div>' +
+    '<button class="btn secondary" id="mCancel">Cancel</button>',
+    (bg, close) => {
+      const inp = bg.querySelector('#mIn'); setTimeout(() => inp.focus(), 50);
+      const draw = () => {
+        const q = norm(inp.value); if (!q) { bg.querySelector('#mList').innerHTML = ''; return; }
+        const hits = [...MATERIALS.values()].filter(m => norm(m.item + ' ' + m.desc).includes(q)).slice(0, 12);
+        bg.querySelector('#mList').innerHTML = hits.map(m => '<button class="listbtn" data-it="' + esc(m.item) + '"><b class="mono">' + esc(m.item) + '</b><br><span class="muted">' + esc(m.desc) + '</span></button>').join('') +
+          '<button class="listbtn" data-it="' + esc(inp.value.trim()) + '">Use "<b>' + esc(inp.value.trim()) + '</b>" as typed</button>';
+        bg.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { close(); materialCode(b.dataset.it); });
+      };
+      inp.oninput = draw;
+      bg.querySelector('#mCancel').onclick = close;
+    });
+}
+
+// ---------- MAC ----------
+function normalizeMac(raw) {
+  let s = String(raw).trim().replace(/^\s*MAC\s*(ADDRESS|ADDR)?\s*[:#=\-]?\s*/i, '');
+  const hex = s.replace(/[^0-9A-Fa-f]/g, '');
+  if (hex.length === 12 && /^[0-9A-Fa-f:\-. ]+$/.test(s)) return hex.toUpperCase().match(/.{2}/g).join(':');
+  const m = String(raw).match(/(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}|(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])/);
+  if (m) return m[0].replace(/[^0-9A-Fa-f]/g, '').toUpperCase().match(/.{2}/g).join(':');
+  return null;
+}
+function macSession(s) {
+  $('main').innerHTML =
+    (s.sent ? '<div class="banner amber">This job was already sent. Changes will need to be sent again.</div>' : '') +
+    (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
+    '<div class="card"><h2>Next device</h2>' +
+    '<label>Room</label><input id="room" value="' + esc(s.room || '') + '" placeholder="e.g. Gym">' +
+    '<label>Device</label><input id="device" value="' + esc(s.device || '') + '" placeholder="e.g. DM-NVX-360 Display 1"></div>' +
+    '<div class="card"><h2>Scanned (' + s.lines.length + ')</h2>' +
+    (s.lines.length ? s.lines.slice().reverse().map(l => {
+      const i = s.lines.indexOf(l);
+      return '<div class="line" data-l="' + i + '"><div class="info"><div class="item mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + '</div><div class="desc">' + esc(l.room) + ' · ' + esc(l.device) + '</div></div></div>';
+    }).join('') : '<p class="muted">Fill in the room and device, then tap <b>Scan MAC</b>.</p>') + '</div>' +
+    '<button class="btn" id="send" ' + (s.lines.length ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
+    '<button class="btn danger" id="del">Delete this job</button>';
+  const keep = () => { s.room = $('room').value.trim(); s.device = $('device').value.trim(); save(); };
+  $('room').onchange = keep; $('device').onchange = keep;
+  setBottom('<button class="btn big" id="scanBtn">Scan MAC</button>', () => $('scanBtn').onclick = () => {
+    keep();
+    if (!s.room || !s.device) { toast('Fill in the room and device first'); return; }
+    scan(code => macCode(code));
+  });
+  document.querySelectorAll('[data-l]').forEach(d => d.onclick = async () => {
+    const l = s.lines[+d.dataset.l];
+    const v = await choose(esc(l.mac), esc(l.room) + ' · ' + esc(l.device) + (l.raw !== l.mac ? '<br>Scanned as: <span class="mono">' + esc(l.raw) + '</span>' : ''),
+      [{ label: 'Remove', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
+    if (v === 'rm') { s.lines.splice(+d.dataset.l, 1); save(); session(); }
+  });
+  $('send').onclick = sendJob; $('del').onclick = deleteJob;
+}
+async function macCode(raw) {
+  const s = cur(); let mac = normalizeMac(raw); let unverified = false;
+  if (!mac) {
+    const v = await choose("That doesn't look like a MAC address", 'Scanned: <b class="mono">' + esc(raw) + '</b><br>It may be the serial or part number barcode next to it.',
+      [{ label: 'Scan again', value: 'again' }, { label: 'Keep it anyway', cls: 'secondary', value: 'keep' }, { label: 'Cancel', cls: 'secondary', value: null }]);
+    if (v === 'again') return scan(c => macCode(c));
+    if (v !== 'keep') return;
+    mac = String(raw).trim(); unverified = true;
+  }
+  const dup = s.lines.find(l => l.mac === mac);
+  if (dup) {
+    const v = await choose('MAC already scanned', '<span class="mono">' + esc(mac) + '</span> is already listed for <b>' + esc(dup.room) + ' · ' + esc(dup.device) + '</b>.',
+      [{ label: 'Cancel scan', value: null }, { label: 'Add it again', cls: 'secondary', value: 'add' }]);
+    if (!v) return;
+  }
+  s.lines.push({ room: s.room, device: s.device, mac, raw: String(raw).trim(), unverified, at: Date.now() });
+  s.device = ''; save(); session(); toast(mac + ' saved');
+  setTimeout(() => $('device') && $('device').focus(), 100);
+}
+
+// ---------- scanning ----------
+let qr = null;
+function scan(onCode) {
+  if (typeof Html5Qrcode === 'undefined') { toast('Scanner did not load. Open the app once with internet, then try again.'); return; }
+  const wrap = document.createElement('div'); wrap.className = 'scanner';
+  wrap.innerHTML = '<div class="hint">Point the camera at the barcode</div><div id="reader"></div><div class="bar"><button class="btn secondary" id="scanCancel" style="margin:0">Cancel</button></div>';
+  document.body.appendChild(wrap);
+  let done = false;
+  const F = Html5QrcodeSupportedFormats;
+  qr = new Html5Qrcode('reader', { formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.DATA_MATRIX, F.EAN_13, F.UPC_A, F.ITF], experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+  const stop = async () => { try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
+  $('scanCancel').onclick = () => { done = true; stop(); };
+  qr.start({ facingMode: 'environment' },
+    { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h * 0.4, w * 0.5)) }) },
+    text => { if (done) return; done = true; beep(); stop().then(() => onCode(text)); },
+    () => {}
+  ).catch(err => { stop(); toast('Camera not available: allow camera access for this site.'); });
+}
+
+// ---------- export & send ----------
+function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function buildCSV(s) {
+  let head, rows;
+  const listed = s.job.listed ? 'Yes' : 'No';
+  if (s.type === 'mac') {
+    head = ['Job Number', 'Job Name', 'Room', 'Device', 'MAC Address', 'Check', 'Scanned Value', 'Date', 'Technician', 'Job On List'];
+    rows = s.lines.map(l => [s.job.num, s.job.name, l.room, l.device, l.mac, l.unverified ? 'CHECK' : '', l.raw, s.date, s.tech, listed]);
+  } else {
+    head = ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job On List'];
+    rows = s.lines.map(l => [fmtQty(l.qty), l.item, l.qty < 0 ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]);
+  }
+  return '\uFEFF' + [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+function fileName(s) {
+  const safe = x => String(x).replace(/[^A-Za-z0-9 _.-]/g, '').trim().replace(/\s+/g, ' ');
+  return (s.type === 'mac' ? 'MACs' : 'Materials') + ' ' + safe(s.job.num) + ' ' + safe(s.job.name) + ' ' + s.date + '.csv';
+}
+async function sendJob() {
+  const s = cur();
+  const name = fileName(s), csv = buildCSV(s);
+  const subject = (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' - Job ' + s.job.num + ' ' + s.job.name;
+  const file = new File([csv], name, { type: 'text/csv' });
+  let shared = false;
+  const proceed = await choose('Send to the office', 'Next, pick <b>Mail</b> and send it to:<br><b class="mono" style="font-size:17px">' + esc(CONFIG.sendToEmail || '(email not set)') + '</b><br>The file is attached for you.',
+    [{ label: 'Continue', value: true }, { label: 'Cancel', cls: 'secondary', value: false }]);
+  if (!proceed) return;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: subject, text: subject }); shared = true; }
+    catch (e) { if (e.name === 'AbortError') { toast('Not sent'); return; } }
+  }
+  if (!shared) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    await choose('File saved', 'Sharing isn\'t available here, so the file was downloaded. Attach <b>' + esc(name) + '</b> to an email to <b>' + esc(CONFIG.sendToEmail) + '</b>.', [{ label: 'OK', value: true }]);
+  }
+  const ok = await choose('Did it send?', 'Mark this job as sent? It stays on the phone under "Recently sent" in case it has to be sent again.',
+    [{ label: 'Yes, mark as sent', value: true }, { label: 'No, not yet', cls: 'secondary', value: false }]);
+  if (ok) { s.sent = true; s.sentAt = Date.now(); prune(); save(); home(); toast('Job marked as sent'); }
+}
+async function deleteJob() {
+  const s = cur();
+  const v = await choose('Delete this job?', 'This removes <b>' + esc(s.job.num) + ' ' + esc(s.job.name) + '</b> and its ' + s.lines.length + ' line(s) from this phone.' + (s.sent ? '' : '<br><b>It has not been sent.</b>'),
+    [{ label: 'Delete', cls: 'danger', value: true }, { label: 'Cancel', cls: 'secondary', value: false }]);
+  if (v) { S.sessions = S.sessions.filter(x => x !== s); save(); home(); }
+}
+function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
+
+// ---------- start ----------
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, fileName, home, session, loadData };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+loadData().then(() => { const s = cur(); s ? session() : home(); });
+})();
+</script>
+</body>
+</html>

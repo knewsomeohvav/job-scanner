@@ -1,0 +1,10 @@
+{
+  "name": "OVAV Job Scanner",
+  "short_name": "Job Scanner",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f3a5f",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}

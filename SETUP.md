@@ -1,0 +1,63 @@
+# Job Scanner – Setup Guide (GitHub Pages test version)
+
+## What's in this folder
+
+| File | What it is | Who edits it |
+|---|---|---|
+| `index.html` | The app | Nobody (send changes to Claude) |
+| `sw.js` | Lets the app work with no signal | Nobody |
+| `manifest.json`, `icon.png` | Home-screen name and icon | Nobody |
+| `config.json` | Company name and the **email address jobs are sent to** | Office, once |
+| `jobs.csv` | List of active jobs techs pick from | Office, whenever jobs start/finish |
+| `materials.csv` | The material sheet (item #, description, manufacturer, category) | Office, when the material sheet changes |
+
+## 1. Put it on GitHub Pages (about 15 minutes)
+
+1. Create a free account at github.com (use a company email).
+2. Click **+ → New repository**. Name it `job-scanner`. Leave it **Public** (GitHub Pages is free for public repos; the files only hold your job list and material list. Scans never go here). Click **Create repository**.
+3. On the new repo page, click **uploading an existing file**. Drag in **every file in this folder** (not the folder itself). Click **Commit changes**.
+4. Go to **Settings → Pages**. Under *Branch*, choose **main** and **/ (root)**, then **Save**.
+5. After a minute or two the page shows your link, like `https://yourname.github.io/job-scanner/`.
+
+## 2. Set the email address
+
+On GitHub, open `config.json` → pencil icon → change `sendToEmail` to the mailbox jobs should go to → **Commit changes**.
+
+## 3. Put it on each phone
+
+1. Open the link in **Safari** (iPhone) or **Chrome** (Android) **while connected to the internet**.
+2. iPhone: Share button → **Add to Home Screen**. Android: ⋮ menu → **Add to Home screen** / **Install app**.
+3. Open it from the home-screen icon, enter the tech's name and van #, and allow the camera when asked.
+4. Open it once with signal so it saves itself for offline use. After that it works with no signal.
+
+## 4. Day-to-day for techs
+
+1. Open the app → **Materials used** (or **MAC addresses**) → pick the job.
+2. **Scan** → enter quantity → Save. Turn on **Return to stock** (or type a minus) for returns.
+3. Scanning something already on the job asks **Update quantity** (adds to it) or **Cancel scan**.
+4. Sticker won't scan? **Type an item #** and pick it from the list.
+5. When finished: **Finish & send to office** → choose **Mail** → send to the address shown → tap **Yes, mark as sent**.
+
+Unsent jobs stay on the phone (even if the app is closed) until they're sent or deleted.
+
+## 5. Updating the job list or material list
+
+On GitHub, open `jobs.csv` (or `materials.csv`) → pencil icon → edit → **Commit changes**.
+Keep the first row (the headings) as is. Phones get the update the next time the app is opened with signal.
+
+Tip: you can edit the CSV in Excel, then on GitHub use **Add file → Upload files** to replace it (keep the same file name, save as *CSV UTF-8*).
+
+## 6. Have emailed files saved to OneDrive automatically (Power Automate)
+
+1. Go to make.powerautomate.com (sign in with your Office 365 account).
+2. **Create → Automated cloud flow**. Trigger: **When a new email arrives (V3)** (Office 365 Outlook).
+3. In the trigger: Folder = Inbox of the materials mailbox, **Include Attachments = Yes**, **Only with Attachments = Yes**.
+   (If the address is a shared mailbox, use **When a new email arrives in a shared mailbox (V2)** instead.)
+4. Add step **Apply to each** over *Attachments* → inside it **Create file** (OneDrive for Business):
+   Folder = `/Job Material Scans`, File name = *Attachments Name*, File content = *Attachments Content*.
+5. Save. Send a test job from a phone and check the file lands in the folder.
+
+## 7. Moving to Azure later
+
+Azure Static Web Apps can deploy straight from this GitHub repo, and can be limited to company Microsoft logins.
+The link changes, so: have techs **send all unsent jobs first**, then open the new link and add it to the home screen again.
