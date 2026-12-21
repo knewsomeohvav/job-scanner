@@ -10,6 +10,7 @@
 | `config.json` | Company name, and optionally a **suggested email address** for phones that haven't sent a job yet | Office, once |
 | `jobs.csv` | List of active jobs techs pick from | Office, whenever jobs start/finish |
 | `materials.csv` | The material sheet (item #, description, manufacturer, category) | Office, when the material sheet changes |
+| `convert.html` | Turns the office Material Sheet (.xls/.xlsx) into `materials.csv` and shows what changed (see *Updating the material list from the Material Sheet*) | Office, when the Material Sheet changes |
 | `labels.html` | Page for printing material QR labels on Avery 5160 sheets (see *Printing material QR labels*) | Office, as needed |
 | `devices.csv` | Device types for MAC jobs (`Prefix,Description`, e.g. `DEC,Decoder / receiver`). Techs pick one and the app numbers them DEC-01, DEC-02, ... | Office, when types change |
 
@@ -52,6 +53,20 @@ On GitHub, open `jobs.csv` (or `materials.csv`) → pencil icon → edit → **C
 Keep the first row (the headings) as is. Phones get the update the next time the app is opened with signal.
 
 Tip: you can edit the CSV in Excel, then on GitHub use **Add file → Upload files** to replace it (keep the same file name, save as *CSV UTF-8*).
+
+## Updating the material list from the Material Sheet
+
+When the office updates the Material Sheet (the `.xls` with the **Full List** tab):
+
+1. Open **https://USERNAME.github.io/job-scanner/convert.html** on a computer and drop the Material Sheet onto it. The file is read in the browser and isn't uploaded anywhere.
+2. Check the summary: how many items are **new**, **removed** and **changed** compared with the current list, plus any warnings (an item # listed twice, an item with no description).
+3. Click **Download materials.csv**, replace `materials.csv` in the project folder with it, then send it:
+   ```
+   git add materials.csv && git commit -m "Update material list" && git push origin main
+   ```
+4. For new items, click **Add the new items to the label page**, then print them on the label page.
+
+The converter reads the row with the **Item #**, **Item Description** and **Manufacturer** headings. Rows with no item # (WIRE, CABLES, ...) are category headings, and it stops at "Additional items used that are not listed above". Keep that layout and it will keep working; the columns can move.
 
 ## Printing material QR labels
 

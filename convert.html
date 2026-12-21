@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Convert Material Sheet to materials.csv</title>
+<style>
+  :root { --brand:#1f3a5f; --accent:#2f6fb3; --muted:#667085; --line:#e4e7ec; --red:#b42318; --redbg:#fef3f2; --amber:#b54708; --amberbg:#fffaeb; --green:#067647; --greenbg:#ecfdf3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f3f5f8; color: #1b2430; }
+  header { background: var(--brand); color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(16,24,40,.06); margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .drop { border: 2px dashed #b0b6c0; border-radius: 12px; padding: 34px 16px; text-align: center; cursor: pointer; background: #fafbfc; }
+  .drop.over { border-color: var(--accent); background: #eef4fb; }
+  .drop b { font-size: 16px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  button { font: inherit; font-size: 15px; font-weight: 600; border: none; border-radius: 8px; padding: 10px 14px; background: #e4e9f0; color: #1b2430; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  .banner { padding: 10px 12px; border-radius: 8px; font-size: 14px; margin: 8px 0; }
+  .banner.red { background: var(--redbg); color: var(--red); }
+  .banner.amber { background: var(--amberbg); color: var(--amber); }
+  .banner.green { background: var(--greenbg); color: var(--green); }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .stat { background: #f3f5f8; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat.add b { color: var(--green); } .stat.rm b { color: var(--red); } .stat.chg b { color: var(--amber); }
+  details { border-top: 1px solid var(--line); padding: 8px 0; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+  del { color: var(--red); } ins { color: var(--green); text-decoration: none; }
+  ol { padding-left: 20px; } li { margin: 4px 0; }
+  code { background: #f3f5f8; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Convert the Material Sheet to materials.csv</h1>
+  <p>Drop in the office Material Sheet (.xls or .xlsx). It's converted here in the browser and isn't uploaded anywhere.</p>
+</header>
+<main>
+  <div class="card">
+    <label class="drop" id="drop">
+      <b>Drop the Material Sheet here</b><br><span class="muted">or click to choose the file</span>
+      <input type="file" id="file" accept=".xls,.xlsx,.xlsm,.csv" hidden>
+    </label>
+    <p class="muted" style="margin:10px 0 0">It reads the <b>Full List</b> tab: the row with <b>Item #</b>, <b>Item Description</b> and <b>Manufacturer</b> headings, then every item under it. A heading row with no item # (like WIRE or CABLES) starts a new category. Reading stops at "Additional items used that are not listed above".</p>
+  </div>
+  <div id="out"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();   // the sheet has stray double and trailing spaces
+const key = s => clean(s).toUpperCase();
+
+// ---- conversion (also used by the tests) ----
+// The form part of the sheet after the item list; anything from these headings on is ignored.
+const STOP = /NOT LISTED|RETURN TO STOCK/i;
+function convertWorkbook(XLSX, wb) {
+  const warnings = [];
+  const grid = n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false, blankrows: true });
+  const findHead = rows => rows.findIndex(r => r.some(c => /^item\s*#$/i.test(clean(c))) && r.some(c => /description/i.test(c)));
+  // Prefer the "Full List" tab; otherwise the first tab with an Item # heading row that has items under it.
+  let name = wb.SheetNames.find(n => /full\s*list/i.test(n)), rows, h;
+  if (name) { rows = grid(name); h = findHead(rows); }
+  if (!name || h < 0) {
+    name = wb.SheetNames.find(n => { const r = grid(n), i = findHead(r); return i >= 0 && r.slice(i + 1).some(x => clean(x[r[i].findIndex(c => /^item\s*#$/i.test(clean(c)))])); });
+    if (!name) return { error: 'Couldn\'t find a tab with an "Item #" heading row and items under it. Is this the Material Sheet?' };
+    rows = grid(name); h = findHead(rows);
+  }
+  const head = rows[h].map(clean);
+  const col = re => head.findIndex(c => re.test(c));
+  const cItem = col(/^item\s*#$/i), cDesc = col(/description/i), cMfr = col(/manufacturer|mfr|brand/i);
+  if (cMfr < 0) warnings.push('No "Manufacturer" column found, so manufacturers are left blank.');
+  const items = [], seen = new Map();
+  let cat = '';
+  for (let i = h + 1; i < rows.length; i++) {
+    const r = rows[i], item = clean(r[cItem]), desc = clean(r[cDesc]), mfr = cMfr >= 0 ? clean(r[cMfr]) : '';
+    if (!item && !desc && !mfr) continue;
+    if (!item) {
+      if (STOP.test(desc)) break;
+      if (desc && !mfr) { cat = desc.replace(/:$/, ''); continue; }   // a category heading
+      warnings.push('Row ' + (i + 1) + ' has a description but no item #, so it was skipped: "' + (desc || mfr) + '"');
+      continue;
+    }
+    if (seen.has(key(item))) { warnings.push('Item # ' + item + ' is listed twice (rows ' + seen.get(key(item)) + ' and ' + (i + 1) + '). Only the first is kept.'); continue; }
+    seen.set(key(item), i + 1);
+    if (!desc) warnings.push('Item # ' + item + ' (row ' + (i + 1) + ') has no description.');
+    if (!cat) warnings.push('Item # ' + item + ' (row ' + (i + 1) + ') is above the first category heading, so it has no category.');
+    items.push({ item, desc, mfr, cat });
+  }
+  if (!items.length) return { error: 'No items found under the "Item #" heading on the ' + name + ' tab.' };
+  return { sheet: name, items, warnings };
+}
+// Same layout as the existing materials.csv: no BOM, plain line breaks, quotes only where needed.
+const csvCell = v => /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+function toCSV(items) {
+  return [['Item #', 'Description', 'Manufacturer', 'Category']].concat(items.map(m => [m.item, m.desc, m.mfr, m.cat])).map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+}
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(v => v.trim() !== '')) rows.push(row); row = []; }
+    else f += c;
+  }
+  row.push(f); if (row.some(v => v.trim() !== '')) rows.push(row);
+  return rows;
+}
+// What changed compared with the materials.csv currently on the site.
+function compare(oldItems, items) {
+  const om = new Map(oldItems.map(m => [key(m.item), m])), nm = new Map(items.map(m => [key(m.item), m]));
+  const changed = [];
+  items.forEach(m => { const o = om.get(key(m.item)); if (!o) return; const f = ['item', 'desc', 'mfr', 'cat'].filter(k => clean(o[k]) !== m[k]); if (f.length) changed.push({ o, m, f }); });
+  return { added: items.filter(m => !om.has(key(m.item))), removed: oldItems.filter(m => !nm.has(key(m.item))), changed };
+}
+window.MaterialConvert = { convertWorkbook, toCSV, compare, parseCSV };
+if (typeof document === 'undefined' || !document.getElementById('drop')) return;
+
+// ---- page ----
+let current = null;   // materials.csv on the site, for the comparison
+fetch('materials.csv?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : null).then(t => {
+  if (t) current = parseCSV(t).slice(1).map(r => ({ item: r[0] || '', desc: r[1] || '', mfr: r[2] || '', cat: r[3] || '' }));
+}).catch(() => {});
+
+function handle(file) {
+  if (!file) return;
+  if (typeof XLSX === 'undefined') { $('out').innerHTML = '<div class="card"><div class="banner red">The spreadsheet reader didn\'t load. Check the internet connection and reload the page.</div></div>'; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    let res;
+    try { res = convertWorkbook(XLSX, XLSX.read(new Uint8Array(reader.result), { type: 'array' })); }
+    catch (e) { res = { error: 'Couldn\'t read that file. Save it as .xlsx or .xls and try again. (' + e.message + ')' }; }
+    show(file.name, res);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function show(fileName, res) {
+  if (res.error) { $('out').innerHTML = '<div class="card"><h2>' + esc(fileName) + '</h2><div class="banner red">' + esc(res.error) + '</div></div>'; return; }
+  const cats = {}; res.items.forEach(m => { cats[m.cat || '(none)'] = (cats[m.cat || '(none)'] || 0) + 1; });
+  const diff = current ? compare(current, res.items) : null;
+  const same = diff && !diff.added.length && !diff.removed.length && !diff.changed.length;
+  const fieldName = { item: 'Item #', desc: 'Description', mfr: 'Manufacturer', cat: 'Category' };
+  let html = '<div class="card"><h2>' + esc(fileName) + ' · ' + esc(res.sheet) + ' tab</h2>' +
+    '<div class="stats"><div class="stat"><b>' + res.items.length + '</b>items</div>' +
+    (diff ? '<div class="stat add"><b>' + diff.added.length + '</b>new</div><div class="stat rm"><b>' + diff.removed.length + '</b>removed</div><div class="stat chg"><b>' + diff.changed.length + '</b>changed</div>' : '') + '</div>' +
+    '<p class="muted" style="margin:0">' + Object.keys(cats).map(c => esc(c) + ' ' + cats[c]).join(' · ') + '</p>' +
+    (diff ? (same ? '<div class="banner green">Same as the materials.csv on the site. Nothing to update.</div>' : '') : '<div class="banner amber">Couldn\'t load the current materials.csv to compare. Open this page from the GitHub Pages site to see what changed.</div>') +
+    res.warnings.map(w => '<div class="banner amber">' + esc(w) + '</div>').join('') +
+    '<p><button class="primary" id="dl">Download materials.csv</button></p>';
+  if (diff && diff.added.length) html += '<details open><summary>New items (' + diff.added.length + ')</summary><table><tr><th>Item #</th><th>Description</th><th>Manufacturer</th><th>Category</th></tr>' +
+    diff.added.map(m => '<tr><td class="mono">' + esc(m.item) + '</td><td>' + esc(m.desc) + '</td><td>' + esc(m.mfr) + '</td><td>' + esc(m.cat) + '</td></tr>').join('') + '</table>' +
+    '<p><button id="toLabels">Add the new items to the label page</button> <span class="muted" id="toLabelsMsg"></span></p></details>';
+  if (diff && diff.removed.length) html += '<details open><summary>Removed items (' + diff.removed.length + ')</summary><p class="muted" style="margin:4px 0">These are in the current materials.csv but not on this sheet. Once removed, the app will scan them as "Not on the material sheet".</p><table><tr><th>Item #</th><th>Description</th></tr>' +
+    diff.removed.map(m => '<tr><td class="mono">' + esc(m.item) + '</td><td>' + esc(m.desc) + '</td></tr>').join('') + '</table></details>';
+  if (diff && diff.changed.length) html += '<details' + (diff.changed.length <= 20 ? ' open' : '') + '><summary>Changed items (' + diff.changed.length + ')</summary><table><tr><th>Item #</th><th>What changed</th></tr>' +
+    diff.changed.map(c => '<tr><td class="mono">' + esc(c.m.item) + '</td><td>' + c.f.map(k => fieldName[k] + ': <del>' + esc(c.o[k]) + '</del> → <ins>' + esc(c.m[k]) + '</ins>').join('<br>') + '</td></tr>').join('') + '</table></details>';
+  html += '</div><div class="card"><h2>Then</h2><ol>' +
+    '<li>Replace <code>materials.csv</code> in the project folder with the downloaded file (check your Downloads folder; if it\'s saved as <code>materials (1).csv</code>, rename it).</li>' +
+    '<li>Send it:<br><code>git add materials.csv &amp;&amp; git commit -m "Update material list" &amp;&amp; git push origin main</code></li>' +
+    '<li>Phones pick it up the next time the app opens or comes back on screen. Print labels for new items on the <a href="labels.html">label page</a>.</li></ol></div>';
+  $('out').innerHTML = html;
+  $('dl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCSV(res.items)], { type: 'text/csv' }));
+    a.download = 'materials.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  // The label page keeps its list in this browser, so new items can be queued for printing straight from here.
+  if ($('toLabels')) $('toLabels').onclick = () => {
+    const K = 'jobscanner_labels_v1';
+    let st = { items: [], start: 0 }; try { st = Object.assign(st, JSON.parse(localStorage.getItem(K) || '{}')); } catch (e) {}
+    let n = 0;
+    diff.added.forEach(m => { if (!st.items.some(x => key(x.item) === key(m.item))) { st.items.push({ item: m.item, desc: m.desc, copies: 1 }); n++; } });
+    localStorage.setItem(K, JSON.stringify(st));
+    $('toLabelsMsg').innerHTML = n ? n + ' added. <a href="labels.html">Open the label page</a>' : 'Already on the label page list.';
+  };
+}
+
+$('file').onchange = () => handle($('file').files[0]);
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => handle(e.dataTransfer.files[0]));
+})();
+</script>
+</body>
+</html>
