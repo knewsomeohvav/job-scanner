@@ -137,6 +137,17 @@ vm.runInContext(code, ctx);
   assert.ok(/\[hidden\]\s*\{\s*display:none !important/.test(html), 'hidden attribute always hides');
   // dark mode styles exist
   assert.ok(/prefers-color-scheme: dark/.test(html), 'dark mode CSS');
+  // MACs can be scanned with no location or device name (warehouse), and are flagged until filled in
+  const wh = { id: 'W1', type: 'mac', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', lines: [], sent: false, room: '', device: '' };
+  J.state.sessions.push(wh); J.state.currentId = 'W1';
+  await J.macCode('00107faabbcc', 'CODE_128');
+  assert.strictEqual(wh.lines.length, 1, 'MAC saved without location or name');
+  assert.ok(J.needsDetails(wh.lines[0]));
+  assert.ok(els.main.innerHTML.includes('1 need details') && els.main.innerHTML.includes('Needs details'), 'flagged in the list');
+  Object.assign(wh.lines[0], { room: 'Rack', device: 'DEC-01' });
+  assert.ok(!J.needsDetails(wh.lines[0]));
+  J.state.sessions = J.state.sessions.filter(x => x !== wh); J.state.currentId = null; J.home();
+  assert.ok(/#reader \{ flex:none/.test(html), 'scanner area sized to the camera picture');
   // recipient email: techs type it in; no warning on the home screen
   assert.ok(!els.main.innerHTML.includes("email address isn't set up"), 'no email warning');
   assert.ok(J.validEmail('pm@ohvav.com') && J.validEmail(' a.b@x.co '));

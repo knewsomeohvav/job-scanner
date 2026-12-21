@@ -57,7 +57,9 @@
   .modal { background:var(--card); width:100%; max-width:640px; border-radius:16px 16px 0 0; padding:20px 16px calc(20px + env(safe-area-inset-bottom)); max-height:90vh; overflow:auto; }
   .modal h3 { margin:0 0 6px; font-size:19px; }
   .scanner { position:fixed; inset:0; background:#000; z-index:30; display:flex; flex-direction:column; }
-  .scanner #reader { flex:1; width:100%; }
+  /* Exactly as tall as the camera picture: the library shades the whole area but measures the box against the
+     picture, so a taller area stretched the box and moved it off the real scan region. */
+  .scanner #reader { flex:none; width:100%; margin:auto 0; }
   .scanner .bar { padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; background:#000; }
   .scanner .skipped { margin-top:8px; display:flex; gap:10px; align-items:center; justify-content:center; font-size:14px; color:#fdb022; }
   .scanner .skipped button { flex:none; font-size:14px; font-weight:600; padding:6px 12px; border-radius:8px; border:none; background:#fff; color:#101828; }
@@ -472,6 +474,7 @@ function normalizeMac(raw) {
   return null;
 }
 function macSession(s) {
+  const missing = s.lines.filter(needsDetails).length;
   $('main').innerHTML =
     (s.sent ? '<div class="banner amber">This job was already sent. Any change moves it back to "Not sent yet".</div>' : '') +
     (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
@@ -483,11 +486,12 @@ function macSession(s) {
     '<label>Device name</label><input id="device" class="mono" value="' + esc(s.device || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. DEC-01">' +
     '<label>Model</label><div class="withscan"><input id="model" class="mono" value="' + esc(s.model || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. DM-NVX-360"><button id="scanModel">Scan</button></div>' +
     '<label>Serial number (optional)</label><div class="withscan"><input id="serial" class="mono" value="' + esc(s.serial || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="scanSerial">Scan</button></div></div>' +
-    '<div class="card"><h2>Scanned (' + s.lines.length + ')</h2>' +
-    (s.lines.length ? s.lines.slice().reverse().map(l => {
+    '<div class="card"><h2>Scanned (' + s.lines.length + ')' + (missing ? ' · <span style="color:var(--amber)">' + missing + ' need details</span>' : '') + '</h2>' +
+    (s.lines.length ? '<p class="muted" style="margin:0 0 4px">Tap a MAC to add or change its details.</p>' + s.lines.slice().reverse().map(l => {
       const i = s.lines.indexOf(l);
-      return '<div class="line" data-l="' + i + '"><div class="info"><div class="item mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + '</div><div class="desc">' + esc(l.room) + ' · ' + esc(l.device) + (l.model ? ' · ' + esc(l.model) : '') + (l.serial ? ' · SN ' + esc(l.serial) : '') + '</div></div></div>';
-    }).join('') : '<p class="muted">Fill in the location and device, then tap <b>Scan MAC</b>.</p>') + '</div>' +
+      return '<div class="line" data-l="' + i + '"><div class="info"><div class="item mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + (needsDetails(l) ? ' <span class="pill amber">Needs details</span>' : '') + '</div>' +
+        '<div class="desc">' + [l.room || 'No location', l.device || 'No name', l.model, l.serial ? 'SN ' + l.serial : ''].filter(Boolean).map(esc).join(' · ') + '</div></div></div>';
+    }).join('') : '<p class="muted">Fill in what you know, then tap <b>Scan MAC</b>. Location and device name can be added later.</p>') + '</div>' +
     '<button class="btn" id="send" ' + (s.lines.length ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
     '<button class="btn danger" id="del">Delete this job</button>';
   if (s.devType && !DEVICES.some(d => d.prefix === s.devType)) s.devType = '';   // type removed from devices.csv
@@ -513,20 +517,54 @@ function macSession(s) {
   $('scanModel').onclick = scanInto('model'); $('scanSerial').onclick = scanInto('serial');
   setBottom('<button class="btn big" id="scanBtn">Scan MAC</button>', () => $('scanBtn').onclick = () => {
     keep();
-    if (!s.room || !s.device) { toast('Fill in the location and device name first'); return; }
-    const taken = s.lines.find(l => norm(l.device) === norm(s.device));
+    // Location and name are optional: in the warehouse they often aren't known yet, and are added later.
+    const taken = s.device && s.lines.find(l => norm(l.device) === norm(s.device));
     const go = () => scan((code, fmt) => macCode(code, fmt), { want: 'MAC address', accept: MAC_ACCEPT });
     if (!taken) return go();
     choose('Device name already used', '<b class="mono">' + esc(s.device) + '</b> is already on this job (' + esc(taken.room) + ', ' + esc(taken.mac) + ').',
       [{ label: 'Use it anyway', cls: 'secondary', value: 'go' }, { label: 'Cancel', value: null }]).then(v => { if (v) go(); });
   });
-  document.querySelectorAll('[data-l]').forEach(d => d.onclick = async () => {
-    const l = s.lines[+d.dataset.l];
-    const v = await choose(esc(l.mac), esc(l.room) + ' · ' + esc(l.device) + (l.model ? '<br>Model: <span class="mono">' + esc(l.model) + '</span>' : '') + (l.serial ? '<br>Serial: <span class="mono">' + esc(l.serial) + '</span>' : '') + (l.raw !== l.mac ? '<br>Scanned as: <span class="mono">' + esc(l.raw) + '</span>' : ''),
-      [{ label: 'Remove', cls: 'danger', value: 'rm' }, { label: 'Close', cls: 'secondary', value: null }]);
-    if (v === 'rm') { changed(s); s.lines.splice(+d.dataset.l, 1); save(); session(); }
-  });
+  document.querySelectorAll('[data-l]').forEach(d => d.onclick = () => editMacLine(s, +d.dataset.l));
   $('send').onclick = sendJob; $('del').onclick = deleteJob;
+}
+const needsDetails = l => !l.room || !l.device;
+// Add or change a saved MAC's location, name, model and serial (e.g. MACs scanned in the warehouse before the
+// project's locations and names were known). The MAC itself isn't editable: remove it and scan again.
+function editMacLine(s, i) {
+  const l = s.lines[i]; if (!l) return;
+  const places = [...new Set(s.lines.map(x => x.room).filter(Boolean))];
+  modal('<h3 class="mono">' + esc(l.mac) + (l.unverified ? ' <span class="pill amber">Check</span>' : '') + '</h3>' +
+    (l.raw !== l.mac ? '<div class="muted">Scanned as: <span class="mono">' + esc(l.raw.length > 60 ? l.raw.slice(0, 60) + '…' : l.raw) + '</span></div>' : '') +
+    '<label>Location</label><input id="eRoom" list="ePlaces" value="' + esc(l.room || '') + '" placeholder="e.g. Rack, Projector">' +
+    '<datalist id="ePlaces">' + places.map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>' +
+    '<label>Device type</label><select id="eType"><option value="">Keep the name below</option>' + DEVICES.map(d => '<option value="' + esc(d.prefix) + '">' + esc(d.prefix) + ' · ' + esc(d.desc) + '</option>').join('') + '</select>' +
+    '<label>Device name</label><input id="eDevice" class="mono" value="' + esc(l.device || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. DEC-01">' +
+    '<label>Model</label><div class="withscan"><input id="eModel" class="mono" value="' + esc(l.model || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="eScanModel">Scan</button></div>' +
+    '<label>Serial number (optional)</label><div class="withscan"><input id="eSerial" class="mono" value="' + esc(l.serial || '') + '" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="eScanSerial">Scan</button></div>' +
+    '<button class="btn" id="eSave">Save</button><button class="btn danger" id="eRemove">Remove this MAC</button><button class="btn secondary" id="eCancel">Cancel</button>',
+    (bg, close) => {
+      const q = id => bg.querySelector('#' + id);
+      // Picking a type gives the next free number, not counting this MAC's current name.
+      q('eType').onchange = () => { const p = q('eType').value; if (p) q('eDevice').value = nextDeviceName({ lines: s.lines.filter(x => x !== l) }, p); };
+      const scanTo = (id, label, model) => () => scan(async code => { const v = await pickField(code, label); if (v != null) q(id).value = v; },
+        { want: label.toLowerCase() + ' barcode', accept: (c, f) => looksLikeProductCode(c, f) ? 'product barcode (UPC)' : model && !/[A-Za-z]/.test(c) ? 'numbers only, not a model' : true });
+      q('eScanModel').onclick = scanTo('eModel', 'Model', true); q('eScanSerial').onclick = scanTo('eSerial', 'Serial', false);
+      q('eCancel').onclick = close;
+      q('eRemove').onclick = async () => {
+        close();
+        if (await choose('Remove this MAC?', '<span class="mono">' + esc(l.mac) + '</span>' + (l.device ? ' (' + esc(l.device) + ')' : '') + ' will be removed from this job.',
+          [{ label: 'Remove', cls: 'danger', value: true }, { label: 'Cancel', cls: 'secondary', value: false }])) { changed(s); s.lines.splice(s.lines.indexOf(l), 1); save(); session(); }
+      };
+      q('eSave').onclick = async () => {
+        const next = { room: q('eRoom').value.trim(), device: q('eDevice').value.trim().toUpperCase(), model: q('eModel').value.trim(), serial: q('eSerial').value.trim() };
+        const taken = next.device && s.lines.find(x => x !== l && norm(x.device) === norm(next.device));
+        if (taken && !await choose('Device name already used', '<b class="mono">' + esc(next.device) + '</b> is already on this job (' + esc(taken.mac) + ').',
+          [{ label: 'Use it anyway', cls: 'secondary', value: true }, { label: 'Go back', value: false }])) return;
+        close();
+        if (['room', 'device', 'model', 'serial'].some(k => (l[k] || '') !== next[k])) { changed(s); Object.assign(l, next); save(); toast('Saved'); }
+        session();
+      };
+    });
 }
 // A QR code can hold several values ("FW-55BZ30P UCF,4000961,58:18:...") : let the tech pick the one they want.
 async function pickField(code, label) {
@@ -723,6 +761,9 @@ function fileName(s, ext) {
 }
 async function sendJob() {
   const s = cur();
+  const missing = s.type === 'mac' ? s.lines.filter(needsDetails).length : 0;
+  if (missing && !await choose('Some MACs need details', missing + ' MAC' + (missing > 1 ? 's have' : ' has') + ' no location or device name yet. You can send now and add them later, or go back and fill them in.',
+    [{ label: 'Send anyway', cls: 'secondary', value: true }, { label: 'Go back', value: false }])) return;
   let name = fileName(s, '.xlsx');
   const subject = (s.type === 'mac' ? 'MAC addresses' : 'Materials') + ' - Job ' + s.job.num + ' ' + s.job.name;
   let file = new File([buildXLSX(s)], name, { type: XLSX_TYPE });
@@ -782,7 +823,7 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, checkForUpdates, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, needsDetails, editMacLine, checkForUpdates, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
