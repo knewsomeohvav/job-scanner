@@ -10,6 +10,7 @@
 | `config.json` | Company name, and optionally a **suggested email address** for phones that haven't sent a job yet | Office, once |
 | `jobs.csv` | List of active jobs techs pick from | Office, whenever jobs start/finish |
 | `materials.csv` | The material sheet (item #, description, manufacturer, category) | Office, when the material sheet changes |
+| `labels.html` | Page for printing material QR labels on Avery 5160 sheets (see *Printing material QR labels*) | Office, as needed |
 | `devices.csv` | Device types for MAC jobs (`Prefix,Description`, e.g. `DEC,Decoder / receiver`). Techs pick one and the app numbers them DEC-01, DEC-02, ... | Office, when types change |
 
 ## 1. Put it on GitHub Pages (about 15 minutes)
@@ -51,6 +52,16 @@ On GitHub, open `jobs.csv` (or `materials.csv`) → pencil icon → edit → **C
 Keep the first row (the headings) as is. Phones get the update the next time the app is opened with signal.
 
 Tip: you can edit the CSV in Excel, then on GitHub use **Add file → Upload files** to replace it (keep the same file name, save as *CSV UTF-8*).
+
+## Printing material QR labels
+
+Open **https://USERNAME.github.io/job-scanner/labels.html** on a computer (Chrome or Edge works best).
+
+1. **Add materials:** search and click **Add**, add a whole category, or type an item # that isn't on the sheet yet. If you do, add it to `materials.csv` too, or the app will flag it as "Not on sheet". Set **×** to print more than one copy.
+2. **Where to start:** on a partly used sheet, click the first empty label. The ones before it are left blank.
+3. **Print** on Avery **5160** (or 8160) labels. In the print window choose paper **Letter**, scale **100% / Actual size** (not "Fit"), margins **None** or **Default**, and turn off **Headers and footers**.
+
+Print on plain paper first and hold it against a label sheet to check it lines up. After printing, the page offers to clear the list and move the start position past the labels you used, ready for the rest of that sheet. Each QR code holds just the item #, the same as the full label sheet.
 
 ## 6. Have emailed files saved to OneDrive automatically (Power Automate)
 

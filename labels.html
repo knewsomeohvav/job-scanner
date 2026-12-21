@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Material QR Labels (Avery 5160)</title>
+<style>
+  /* Avery 5160 / 8160: US Letter, 3 x 10 labels of 2.625" x 1", 0.5" top margin, 0.1875" side margins, 0.125" between columns. */
+  @page { size: letter; margin: 0; }
+  :root { --brand:#1f3a5f; --accent:#2f6fb3; --muted:#667085; --line:#e4e7ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f3f5f8; color: #1b2430; }
+  header { background: var(--brand); color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  .wrap { display: flex; gap: 20px; padding: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .panel { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.06); width: 420px; max-width: 100%; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; }
+  .panel + .panel { margin-top: 16px; }
+  input, select { font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 8px; width: 100%; }
+  button { font: inherit; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; padding: 8px 12px; background: #e4e9f0; color: #1b2430; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.big { width: 100%; padding: 12px; font-size: 16px; margin-top: 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .results { max-height: 300px; overflow: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .res { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .res:first-child { border-top: none; }
+  .res .t { flex: 1; min-width: 0; }
+  .res .t b { display: block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+  .res .t span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .row > input, .row > select { flex: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+  td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  td input { width: 60px; padding: 4px 6px; }
+  .picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+  .picker div { height: 22px; border: 1px solid #d0d5dd; border-radius: 4px; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: #fff; color: var(--muted); }
+  .picker div.skip { background: #eef0f3; color: #b0b6c0; text-decoration: line-through; }
+  .picker div.use { background: #dbe8f7; border-color: var(--accent); color: var(--brand); font-weight: 600; }
+  .tip { background: #fffaeb; color: #b54708; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 12px; }
+  .preview { flex: 1; min-width: 0; }
+  .preview .muted { margin: 0 0 8px; }
+
+  /* The printed sheet, drawn at true size. */
+  .sheet { width: 8.5in; height: 11in; background: #fff; padding: 0.5in 0 0 0.1875in; display: grid;
+           grid-template-columns: repeat(3, 2.625in); grid-auto-rows: 1in; column-gap: 0.125in; align-content: start;
+           box-shadow: 0 2px 10px rgba(16,24,40,.15); margin-bottom: 24px; overflow: hidden; break-after: page; }
+  .label { position: relative; width: 2.625in; height: 1in; overflow: hidden; }
+  .screen .label { outline: 1px dashed #d0d5dd; outline-offset: -1px; }
+  .label svg { position: absolute; left: 0.08in; top: 0.09in; width: 0.82in; height: 0.82in; }
+  .label .txt { position: absolute; left: 0.96in; right: 0.07in; top: 0.09in; bottom: 0.09in; display: flex; flex-direction: column; justify-content: center; }
+  .label .item { font-family: Helvetica, Arial, sans-serif; font-weight: bold; font-size: 11pt; line-height: 1.15; white-space: nowrap; }
+  .label .item.wrap { white-space: normal; word-break: break-all; }
+  .label .desc { font-family: Helvetica, Arial, sans-serif; font-size: 6.5pt; line-height: 7pt; margin-top: 3pt;
+                 display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+
+  @media print {
+    body { background: #fff; }
+    header, .controls, .preview > .muted { display: none !important; }
+    .wrap, .preview { display: block; padding: 0; margin: 0; }
+    .sheet { box-shadow: none; margin: 0; }
+    .sheet:last-child { break-after: auto; }
+    .label { outline: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Material QR labels · Avery 5160</h1>
+  <p>Pick the materials, choose where to start on the sheet, then print. Each QR code holds just the item #, the same as the Job Scanner app reads.</p>
+</header>
+<div class="wrap">
+  <div class="controls">
+    <div class="panel">
+      <h2>1. Add materials</h2>
+      <button class="primary" id="addAll" style="width:100%;margin-bottom:10px" disabled>Add all materials</button>
+      <input id="q" placeholder="Search item # or description" autocomplete="off">
+      <div class="results" id="results"></div>
+      <div class="row"><select id="cat"><option value="">Add a whole category…</option></select><button id="addCat">Add</button></div>
+      <p class="muted" style="margin:12px 0 4px">Not on the material sheet yet? Add it to <b>materials.csv</b> too, or the app will flag it as "Not on sheet".</p>
+      <div class="row"><input id="cItem" placeholder="Item #" autocomplete="off"><button id="addCustom">Add</button></div>
+      <input id="cDesc" placeholder="Description (optional)" autocomplete="off" style="margin-top:6px">
+    </div>
+    <div class="panel">
+      <h2>2. Labels to print (<span id="count">0</span>)</h2>
+      <div id="list"></div>
+      <button id="clear" style="margin-top:8px">Clear the list</button>
+    </div>
+    <div class="panel">
+      <h2>3. Where to start on the sheet</h2>
+      <p class="muted" style="margin:0">Using a sheet that's already partly used? Click the first empty label. The ones before it are skipped.</p>
+      <div class="picker" id="picker"></div>
+      <button class="primary big" id="print" disabled>Print</button>
+      <div class="tip"><b>In the print window:</b> paper <b>Letter</b>, scale <b>100% / Actual size</b> (not "Fit"), margins <b>None</b> (or Default), and turn off <b>Headers and footers</b>. Print one sheet on plain paper first and hold it up to a label sheet against a light to check it lines up.</div>
+    </div>
+  </div>
+  <div class="preview">
+    <p class="muted">Preview at true size. Dashed outlines are the label edges and don't print.</p>
+    <div id="sheets" class="screen"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+(function () {
+'use strict';
+const PER_SHEET = 30, KEY = 'jobscanner_labels_v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s).trim().replace(/\s+/g, ' ').toUpperCase();
+let MATERIALS = [];
+let state = { items: [], start: 0 };   // items: [{item, desc, copies}]
+try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(v => v.trim() !== '')) rows.push(row); row = []; }
+    else f += c;
+  }
+  row.push(f); if (row.some(v => v.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+// QR code as SVG: error correction M, with the standard 4-module quiet zone, like the original label sheet.
+function qrSVG(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text, 'Byte'); qr.make();
+  const n = qr.getModuleCount(), q = 4, size = n + q * 2;
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!qr.isDark(r, c)) continue;
+      let w = 1; while (c + w < n && qr.isDark(r, c + w)) w++;   // one rectangle per dark run
+      d += 'M' + (c + q) + ' ' + (r + q) + 'h' + w + 'v1h-' + w + 'z'; c += w - 1;
+    }
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + ' ' + size + '" shape-rendering="crispEdges"><rect width="' + size + '" height="' + size + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+
+// skipIfListed: for "Add all" and categories, an item already on the list isn't added a second time.
+function addItem(item, desc, copies, skipIfListed) {
+  item = String(item).trim(); if (!item) return;
+  const have = state.items.find(x => norm(x.item) === norm(item));
+  if (have) { if (!skipIfListed) have.copies += copies || 1; } else state.items.push({ item, desc: desc || '', copies: copies || 1 });
+  save(); draw();
+}
+function addMany(list) {
+  const before = state.items.length;
+  list.forEach(m => { if (!state.items.some(x => norm(x.item) === norm(m.item))) state.items.push({ item: m.item, desc: m.desc, copies: 1 }); });
+  save(); draw();
+  return state.items.length - before;
+}
+
+function drawResults() {
+  const q = norm($('q').value);
+  const hits = (q ? MATERIALS.filter(m => norm(m.item + ' ' + m.desc).includes(q)) : MATERIALS).slice(0, 60);
+  $('results').innerHTML = hits.length ? hits.map((m, i) => '<div class="res"><div class="t"><b>' + esc(m.item) + '</b><span>' + esc(m.desc) + '</span></div><button data-add="' + MATERIALS.indexOf(m) + '">Add</button></div>').join('')
+    : '<div class="res muted">No matches.</div>';
+  $('results').querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const m = MATERIALS[+b.dataset.add]; addItem(m.item, m.desc, 1); });
+}
+
+function labels() { const out = []; state.items.forEach(x => { for (let i = 0; i < Math.max(0, x.copies | 0); i++) out.push(x); }); return out; }
+
+function draw() {
+  const all = labels();
+  $('count').textContent = all.length;
+  $('list').innerHTML = state.items.length ? '<table>' + state.items.map((x, i) =>
+    '<tr><td class="mono">' + esc(x.item) + '</td><td>× <input type="number" min="0" max="300" value="' + x.copies + '" data-copies="' + i + '"></td><td><button data-rm="' + i + '">Remove</button></td></tr>').join('') + '</table>'
+    : '<p class="muted" style="margin:0">Nothing added yet.</p>';
+  $('list').querySelectorAll('[data-copies]').forEach(inp => inp.onchange = () => { state.items[+inp.dataset.copies].copies = Math.max(0, Math.min(300, parseInt(inp.value, 10) || 0)); save(); draw(); });
+  $('list').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { state.items.splice(+b.dataset.rm, 1); save(); draw(); });
+
+  // Start picker: the first sheet, showing skipped labels and where these labels land.
+  let p = '';
+  for (let i = 0; i < PER_SHEET; i++) {
+    const cls = i < state.start ? 'skip' : i < state.start + all.length ? 'use' : '';
+    p += '<div class="' + cls + '" data-pos="' + i + '" title="Row ' + (Math.floor(i / 3) + 1) + ', column ' + (i % 3 + 1) + '">' + (i + 1) + '</div>';
+  }
+  $('picker').innerHTML = p;
+  $('picker').querySelectorAll('[data-pos]').forEach(d => d.onclick = () => { state.start = +d.dataset.pos; save(); draw(); });
+
+  // Sheets at true size: blanks for skipped positions, then the labels.
+  const cells = Array(state.start).fill(null).concat(all);
+  let html = '';
+  for (let s = 0; s < Math.max(1, Math.ceil(cells.length / PER_SHEET)); s++) {
+    html += '<div class="sheet">' + cells.slice(s * PER_SHEET, (s + 1) * PER_SHEET).map(x => x
+      ? '<div class="label">' + qrSVG(x.item) + '<div class="txt"><div class="item">' + esc(x.item) + '</div>' + (x.desc ? '<div class="desc">' + esc(x.desc) + '</div>' : '') + '</div></div>'
+      : '<div class="label"></div>').join('') + '</div>';
+  }
+  $('sheets').innerHTML = html;
+  fitItems();
+  $('print').disabled = !all.length;
+}
+
+// Long item numbers step down from 11pt to 9pt to stay on one line, then wrap.
+function fitItems() {
+  document.querySelectorAll('.label .item').forEach(el => {
+    let pt = 11; el.style.fontSize = pt + 'pt';
+    while (el.scrollWidth > el.clientWidth && pt > 9) { pt -= 0.5; el.style.fontSize = pt + 'pt'; }
+    if (el.scrollWidth > el.clientWidth) el.classList.add('wrap');
+  });
+}
+
+$('q').oninput = drawResults;
+$('addCat').onclick = () => { const c = $('cat').value; if (!c) return; addMany(MATERIALS.filter(m => m.cat === c)); $('cat').value = ''; };
+$('addAll').onclick = () => {
+  const added = addMany(MATERIALS);
+  if (!added) alert('All ' + MATERIALS.length + ' materials are already on the list.');
+};
+$('addCustom').onclick = () => {
+  const it = $('cItem').value.trim(); if (!it) { $('cItem').focus(); return; }
+  const m = MATERIALS.find(x => norm(x.item) === norm(it));
+  addItem(m ? m.item : it, $('cDesc').value.trim() || (m ? m.desc : ''), 1);
+  $('cItem').value = ''; $('cDesc').value = '';
+};
+$('clear').onclick = () => { if (!state.items.length || confirm('Clear the list of labels to print?')) { state.items = []; state.start = 0; save(); draw(); } };
+$('print').onclick = () => window.print();
+// After printing, offer to move the start position past the labels just used, ready for the same sheet next time.
+window.addEventListener('afterprint', () => {
+  const used = (state.start + labels().length) % PER_SHEET;
+  if (labels().length && confirm('Printed. Clear the list and set the start to label ' + (used + 1) + ' for the rest of that sheet?')) { state.items = []; state.start = used; save(); draw(); }
+});
+
+if (typeof qrcode === 'undefined') { $('sheets').innerHTML = '<p class="muted">The QR code library didn\'t load. Check the internet connection and reload.</p>'; return; }
+fetch('materials.csv?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(text => {
+  MATERIALS = parseCSV(text).slice(1).map(r => ({ item: (r[0] || '').trim(), desc: (r[1] || '').trim(), cat: (r[3] || '').trim() })).filter(m => m.item);
+  [...new Set(MATERIALS.map(m => m.cat).filter(Boolean))].sort().forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c + ' (' + MATERIALS.filter(m => m.cat === c).length + ')'; $('cat').appendChild(o); });
+  $('addAll').textContent = 'Add all ' + MATERIALS.length + ' materials (1 label each)'; $('addAll').disabled = !MATERIALS.length;
+  drawResults();
+}).catch(() => { $('results').innerHTML = '<div class="res muted">Couldn\'t load materials.csv. Open this page from the GitHub Pages site, not as a file.</div>'; });
+draw();
+window.Labels = { qrSVG, addMany, get state() { return state; } };
+})();
+</script>
+</body>
+</html>
