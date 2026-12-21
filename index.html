@@ -219,6 +219,10 @@ function setBottom(html, wire) {
 }
 
 // ---------- screens ----------
+function techBanner() {
+  return !S.tech.name ? '<div class="banner amber">Enter your name below before starting a job.</div>'
+    : !S.tech.van ? '<div class="banner amber">Enter your van # below before starting a materials job.</div>' : '';
+}
 function home() {
   S.currentId = null; save();
   setHeader(CONFIG.companyName ? CONFIG.companyName + ' Scanner' : 'Job Scanner');
@@ -226,9 +230,9 @@ function home() {
   const open = S.sessions.filter(s => !s.sent);
   const sent = S.sessions.filter(s => s.sent).slice(-10).reverse();
   $('main').innerHTML =
-    (!S.tech.name ? '<div class="banner amber">Enter your name below before starting a job.</div>' : !S.tech.van ? '<div class="banner amber">Enter your van # below before starting a materials job.</div>' : '') +
+    '<div id="techBanner">' + techBanner() + '</div>' +
     '<div class="card"><h2>Technician</h2><div class="row"><div><label>Your name</label><input id="techName" value="' + esc(S.tech.name) + '" autocomplete="name"></div>' +
-    '<div style="flex:.5"><label>Van #' + (S.tech.van ? '' : ' <span style="color:var(--red)">*</span>') + '</label><input id="techVan" value="' + esc(S.tech.van) + '"></div></div></div>' +
+    '<div style="flex:.5"><label>Van # <span id="vanStar" style="color:var(--red)"' + (S.tech.van ? ' hidden' : '') + '>*</span></label><input id="techVan" value="' + esc(S.tech.van) + '"></div></div></div>' +
     '<div class="card homegrid"><h2>Start a job</h2>' +
     '<button class="btn big" id="newMat">Materials used<span class="sub">Scan stickers and enter quantities</span></button>' +
     '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by location</span></button></div>' +
@@ -237,8 +241,9 @@ function home() {
     '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded' +
       (lastCheck ? ' · checked ' + new Date(lastCheck).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + '</p>' +
     '<button class="btn secondary" id="checkUpd">Check for updates</button>';
-  const saveTech = () => { S.tech.name = $('techName').value.trim(); S.tech.van = $('techVan').value.trim(); save(); };
-  $('techName').onchange = saveTech; $('techVan').onchange = saveTech;
+  // Saved and re-checked on every keystroke, so the reminders come and go as the fields are filled in or cleared.
+  const saveTech = () => { S.tech.name = $('techName').value.trim(); S.tech.van = $('techVan').value.trim(); save(); $('techBanner').innerHTML = techBanner(); $('vanStar').hidden = !!S.tech.van; };
+  $('techName').oninput = saveTech; $('techVan').oninput = saveTech;
   $('newMat').onclick = () => { saveTech(); startJob('materials'); };
   $('newMac').onclick = () => { saveTech(); startJob('mac'); };
   $('checkUpd').onclick = () => checkForUpdates(true);
@@ -306,7 +311,7 @@ function session() {
     '<button class="btn secondary" id="manual">Type an item # (sticker won\'t scan)</button>' +
     '<button class="btn" id="send" ' + (total ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
     '<button class="btn danger" id="del">Delete this job</button>';
-  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code), { want: 'material sticker', accept: (c, f) => findMaterial(String(c).trim().replace(/\s+/g, ' ')) ? true : looksLikeProductCode(c, f) ? 'product barcode, not on the material sheet' : 'not on the material sheet' }));
+  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code), { want: 'material sticker', square: true, accept: (c, f) => findMaterial(String(c).trim().replace(/\s+/g, ' ')) ? true : looksLikeProductCode(c, f) ? 'product barcode, not on the material sheet' : 'not on the material sheet' }));
   document.querySelectorAll('[data-l]').forEach(d => d.onclick = () => editLine(+d.dataset.l));
   $('manual').onclick = manualItem;
   $('send').onclick = sendJob;
@@ -597,7 +602,9 @@ function scan(onCode, opts) {
   starting = qr.start({ facingMode: 'environment' },
     // A short, wide box, so it's easy to put just one barcode in it. Never under the library's 50px minimum,
     // even if the camera view is measured before it has a size.
-    { fps: 12, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.8)), height: Math.max(50, Math.floor(Math.min(h * 0.3, w * 0.4))) }) },
+    // opts.square: a square box for QR stickers (materials); otherwise short and wide for barcodes on crowded boxes.
+    { fps: 12, qrbox: (w, h) => opts.square ? { width: Math.max(50, Math.floor(Math.min(w * 0.7, h * 0.6))), height: Math.max(50, Math.floor(Math.min(w * 0.7, h * 0.6))) }
+      : { width: Math.max(50, Math.floor(w * 0.8)), height: Math.max(50, Math.floor(Math.min(h * 0.3, w * 0.4))) } },
     (text, result) => {
       if (done) return;
       const fmt = result && result.result && result.result.format ? result.result.format.formatName : '';

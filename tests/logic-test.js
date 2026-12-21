@@ -90,6 +90,18 @@ vm.runInContext(code, ctx);
   assert.ok(/\r\n0,COM 3400,Return to stock,/.test(csv), 'return line keeps its CSV label');
   const sentJob = { sent: true, lines: [] }; J.applyQty(sentJob, 'A', meta, false, 'add', 1);
   assert.strictEqual(sentJob.sent, false, 'update marks a sent job unsent');
+  // name / van reminders follow the fields as they're typed in or cleared
+  J.state.tech.name = 'Tech'; J.state.tech.van = '12'; J.home();
+  const $ = id => ctx.document.getElementById(id);
+  const typeIn = (id, v) => { $(id).value = v; $(id).oninput(); };
+  assert.strictEqual($('techBanner').innerHTML, '', 'no reminder with name and van');
+  typeIn('techName', '');
+  assert.ok($('techBanner').innerHTML.includes('Enter your name'), 'name reminder comes back when cleared');
+  typeIn('techName', 'Tech'); typeIn('techVan', '');
+  assert.ok($('techBanner').innerHTML.includes('van #'), 'van reminder as soon as the name is in and van is empty');
+  assert.strictEqual($('vanStar').hidden, false);
+  typeIn('techVan', '7');
+  assert.strictEqual($('techBanner').innerHTML, ''); assert.strictEqual($('vanStar').hidden, true);
   // van # is required for materials jobs only
   J.state.tech.name = 'Tech'; J.state.tech.van = '';
   els.main.innerHTML = 'HOME'; J.startJob('materials');
