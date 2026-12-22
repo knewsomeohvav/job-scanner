@@ -155,6 +155,7 @@ rm /mnt/c/Users/knewsome/Downloads/materials*.csv
 
 **The website**
 - **The GitHub repository is public.** Anyone with the link can see the app, the material list and the device types, but never job data, since that's only on phones and in emails. If that ever matters, see "Moving to Azure" in `SETUP.md`.
+- **Kept out of search engines:** every page tells Google and other search engines not to list it, so the site only reaches people who have the link. It's not a lock: anyone with the link can still open it.
 - **The office pages need internet.** They load their QR code and Excel tools from the web each time. Use them on an office computer.
 - **It's free:** GitHub Pages has no cost at this size.
 
