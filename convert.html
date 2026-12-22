@@ -12,6 +12,11 @@
   header { background: var(--brand); color: #fff; padding: 14px 20px; }
   header h1 { margin: 0; font-size: 19px; }
   header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  /* Links between the office pages */
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .nav a { color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); }
+  .nav a:hover { background: rgba(255,255,255,.12); }
+  .nav a[aria-current] { background: #fff; color: var(--brand); border-color: #fff; }
   main { max-width: 900px; margin: 0 auto; padding: 20px; }
   .card { background: #fff; border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(16,24,40,.06); margin-bottom: 16px; }
   .card h2 { font-size: 16px; margin: 0 0 10px; }
@@ -44,6 +49,7 @@
 <header>
   <h1>Convert the Material Sheet to materials.csv</h1>
   <p>Drop in the office Material Sheet (.xls or .xlsx). It's converted here in the browser and isn't uploaded anywhere.</p>
+  <nav class="nav"><a href="jobqr.html">Job QR codes</a><a href="labels.html">Material labels</a><a href="convert.html" aria-current="page">Update material list</a></nav>
 </header>
 <main>
   <div class="card">

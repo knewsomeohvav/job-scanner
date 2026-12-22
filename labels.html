@@ -14,6 +14,11 @@
   header { background: var(--brand); color: #fff; padding: 14px 20px; }
   header h1 { margin: 0; font-size: 19px; }
   header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  /* Links between the office pages */
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .nav a { color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.45); }
+  .nav a:hover { background: rgba(255,255,255,.12); }
+  .nav a[aria-current] { background: #fff; color: var(--brand); border-color: #fff; }
   .wrap { display: flex; gap: 20px; padding: 20px; align-items: flex-start; flex-wrap: wrap; }
   .panel { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 2px rgba(16,24,40,.06); width: 420px; max-width: 100%; }
   .panel h2 { font-size: 15px; margin: 0 0 10px; }
@@ -71,6 +76,7 @@
 <header>
   <h1>Material QR labels · Avery 5160</h1>
   <p>Pick the materials, choose where to start on the sheet, then print. Each QR code holds just the item #, the same as the Job Scanner app reads.</p>
+  <nav class="nav"><a href="jobqr.html">Job QR codes</a><a href="labels.html" aria-current="page">Material labels</a><a href="convert.html">Update material list</a></nav>
 </header>
 <div class="wrap">
   <div class="controls">
