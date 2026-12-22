@@ -86,7 +86,7 @@ vm.runInContext(code, ctx);
   assert.strictEqual(J.lineFor(job, 'COM 3400', false).qty, 4, 'used line unchanged');
   J.applyQty(job, 'COM 3400', meta, true, 'rm', 1);
   assert.strictEqual(J.lineFor(job, 'COM 3400', true).qty === 0 && J.lineFor(job, 'COM 3400', true).ret, true, 'return line at 0 stays a return line');
-  const csv = J.buildCSV(Object.assign(job, { type: 'materials', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', van: 'v' }));
+  const csv = J.buildCSV(Object.assign(job, { type: 'materials', job: { num: '1', name: 'x', entry: 'Scanned' }, date: 'd', tech: 't', van: 'v' }));
   assert.ok(/\r\n0,COM 3400,Return to stock,/.test(csv), 'return line keeps its CSV label');
   const sentJob = { sent: true, lines: [] }; J.applyQty(sentJob, 'A', meta, false, 'add', 1);
   assert.strictEqual(sentJob.sent, false, 'update marks a sent job unsent');
@@ -107,17 +107,17 @@ vm.runInContext(code, ctx);
   els.main.innerHTML = 'HOME'; J.startJob('materials');
   assert.strictEqual(els.main.innerHTML, 'HOME', 'materials job blocked without van #');
   J.startJob('mac');
-  assert.ok(els.main.innerHTML.includes('Pick the job'), 'MAC job allowed without van #');
+  assert.ok(els.main.innerHTML.includes('Which job?'), 'MAC job allowed without van #');
   J.state.tech.van = '12'; J.startJob('materials');
-  assert.ok(els.main.innerHTML.includes('Pick the job'), 'materials job allowed with van #');
+  assert.ok(els.main.innerHTML.includes('Which job?'), 'materials job allowed with van #');
   J.home();
   // MAC CSV has the serial number
-  const macCsv = J.buildCSV({ type: 'mac', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', lines: [{ room: 'Gym', device: 'DM-NVX', serial: 'SN123', mac: '00:10:7F:AA:BB:CC', raw: '00107faabbcc' }] });
+  const macCsv = J.buildCSV({ type: 'mac', job: { num: '1', name: 'x', entry: 'Scanned' }, date: 'd', tech: 't', lines: [{ room: 'Gym', device: 'DM-NVX', serial: 'SN123', mac: '00:10:7F:AA:BB:CC', raw: '00107faabbcc' }] });
   // columns A-E match the IP schedule's Devices sheet
   assert.ok(macCsv.startsWith('\uFEFFDevice name,Location,Manufacturer,Model,MAC address,Serial Number,'), 'schedule column order');
   assert.ok(macCsv.includes('\r\nDM-NVX,Gym,,,00:10:7F:AA:BB:CC,SN123,'), 'row in schedule order');
   // Excel export: written out for the zip/XML check below
-  const xjob = { type: 'mac', job: { num: '26-5856', name: 'Hayes Hall 304 & <Lab>', listed: true }, date: '2026-12-19', tech: 'Tech', lines: [
+  const xjob = { type: 'mac', job: { num: '26-5856', name: 'Hayes Hall 304 & <Lab>', entry: 'Scanned' }, date: '2026-12-19', tech: 'Tech', lines: [
     { room: 'Near instructors desk', device: 'ENC-01', model: 'DM-NVX-E20-2G-B-T', serial: '', mac: 'C4:42:68:A4:D4:C1', raw: 'c44268a4d4c1' },
     { room: 'Rack', device: 'CP-01', model: 'RMC4', serial: '0012345', mac: 'C4:42:68:A0:00:8B', raw: 'C44268A0008B', unverified: true }] };
   if (process.env.XLSX_OUT) {
@@ -138,7 +138,7 @@ vm.runInContext(code, ctx);
   // dark mode styles exist
   assert.ok(/prefers-color-scheme: dark/.test(html), 'dark mode CSS');
   // MACs can be scanned with no location or device name (warehouse), and are flagged until filled in
-  const wh = { id: 'W1', type: 'mac', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', lines: [], sent: false, room: '', device: '' };
+  const wh = { id: 'W1', type: 'mac', job: { num: '1', name: 'x', entry: 'Scanned' }, date: 'd', tech: 't', lines: [], sent: false, room: '', device: '' };
   J.state.sessions.push(wh); J.state.currentId = 'W1';
   await J.macCode('00107faabbcc', 'CODE_128');
   assert.strictEqual(wh.lines.length, 1, 'MAC saved without location or name');
@@ -148,6 +148,27 @@ vm.runInContext(code, ctx);
   assert.ok(!J.needsDetails(wh.lines[0]));
   J.state.sessions = J.state.sessions.filter(x => x !== wh); J.state.currentId = null; J.home();
   assert.ok(/#reader \{ flex:none/.test(html), 'scanner area sized to the camera picture');
+  // jobs come from a scanned job QR code ("JOB|<job #>|<job name>"), the recent list, or typing
+  const jobs = JSON.parse(fs.readFileSync(process.env.JOBQR_DECODED || '/dev/null', 'utf8') || '[]');
+  const pj = J.parseJobCode('JOB|26-5856|OSU Hayes Hall - Room 304');
+  assert.strictEqual(pj.num + '/' + pj.name, '26-5856/OSU Hayes Hall - Room 304');
+  assert.strictEqual(J.parseJobCode(' job | 9 | X ').num, '9', 'case and spaces');
+  assert.strictEqual(J.parseJobCode('COM 3400'), null); assert.strictEqual(J.parseJobCode('JOB||name'), null);
+  jobs.forEach(code => assert.ok(J.parseJobCode(code), 'decoded job QR parses: ' + code));
+  const before = J.state.sessions.length;
+  J.create('materials', pj, 'scanned');
+  const sj = J.state.sessions[J.state.sessions.length - 1];
+  assert.strictEqual(sj.job.entry, 'Scanned');
+  assert.ok(!els.main.innerHTML.includes('typed in'), 'no warning for a scanned job');
+  assert.ok(J.buildCSV(sj).split('\r\n')[0].endsWith(',Job Entry'), 'export column');
+  J.create('mac', { num: 'T-1', name: 'Typed job' }, 'typed');
+  assert.ok(els.main.innerHTML.includes('typed in'), 'typed job is flagged');
+  const rj = J.recentJobs();
+  assert.strictEqual(rj[0].num, 'T-1'); assert.strictEqual(rj[1].num, '26-5856');
+  J.create('mac', rj[0], 'recent');
+  assert.strictEqual(J.state.sessions[J.state.sessions.length - 1].job.entry, 'Typed', 'recent job keeps how it was entered');
+  assert.strictEqual(J.buildCSV({ type: 'mac', job: { num: '1', name: 'x', listed: true }, date: 'd', tech: 't', lines: [{ room: '', device: '', mac: 'M', raw: 'M' }] }).includes(',From list'), true, 'older jobs still export');
+  J.state.sessions.splice(before); J.state.currentId = null; J.home();
   // recipient email: techs type it in; no warning on the home screen
   assert.ok(!els.main.innerHTML.includes("email address isn't set up"), 'no email warning');
   assert.ok(J.validEmail('pm@ohvav.com') && J.validEmail(' a.b@x.co '));
@@ -161,7 +182,7 @@ vm.runInContext(code, ctx);
   // update check: same code on the server -> no reload, lists reloaded, home redrawn with the button
   fetched.length = 0; J.home();
   await J.checkForUpdates(true);
-  assert.ok(fetched.includes('index.html') && fetched.includes('jobs.csv'), 'checks the app and the lists');
+  assert.ok(fetched.includes('index.html') && fetched.includes('materials.csv') && !fetched.includes('jobs.csv'), 'checks the app and the lists, no job list');
   assert.ok(els.main.innerHTML.includes('Check for updates') && els.main.innerHTML.includes('checked '), 'home shows the button and last check');
   // weak signal: with saved copies, startup finishes in ~3s, not 5s
   slow = true; const t0 = Date.now(); await J.loadData(); const dt = Date.now() - t0;

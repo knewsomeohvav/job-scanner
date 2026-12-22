@@ -102,7 +102,6 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 let CONFIG = { companyName: '', sendToEmail: '' };
 let MATERIALS = new Map();   // item# upper -> {item, desc, mfr, cat}
 let LOOSE = new Map();       // item# with spaces, punctuation and a trailing "(COLOR)" removed -> material (null if two items collide)
-let JOBS = [];               // {num, name}
 let DEVICES = [];            // {prefix, desc} from devices.csv: device names are PREFIX-01, PREFIX-02, ...
 
 function parseCSV(text) {
@@ -139,13 +138,11 @@ async function loadText(name) {
   catch (e) { return saved(); }
 }
 async function loadData() {
-  const [c, m, j, d] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('jobs.csv'), loadText('devices.csv')]);
+  const [c, m, d] = await Promise.all([loadText('config.json'), loadText('materials.csv'), loadText('devices.csv')]);
   if (c) { try { CONFIG = Object.assign(CONFIG, JSON.parse(c)); } catch (e) {} }
   MATERIALS = new Map();
   if (m) parseCSV(m).slice(1).forEach(r => { const it = (r[0] || '').trim(); if (it) MATERIALS.set(norm(it), { item: it, desc: (r[1] || '').trim(), mfr: (r[2] || '').trim(), cat: (r[3] || '').trim() }); });
   buildLoose();
-  JOBS = [];
-  if (j) parseCSV(j).slice(1).forEach(r => { const n = (r[0] || '').trim(); if (n) JOBS.push({ num: n, name: (r[1] || '').trim() }); });
   DEVICES = [];
   if (d) parseCSV(d).slice(1).forEach(r => { const p = (r[0] || '').trim().toUpperCase(); if (p && !DEVICES.some(x => x.prefix === p)) DEVICES.push({ prefix: p, desc: (r[1] || '').trim() }); });
 }
@@ -240,7 +237,7 @@ function home() {
     '<button class="btn big secondary" id="newMac">MAC addresses<span class="sub">Scan device MACs by location</span></button></div>' +
     (open.length ? '<div class="card"><h2>Not sent yet</h2>' + open.map(s => sessBtn(s)).join('') + '</div>' : '') +
     (sent.length ? '<div class="card"><h2>Recently sent</h2>' + sent.map(s => sessBtn(s)).join('') + '</div>' : '') +
-    '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials · ' + JOBS.length + ' jobs loaded' +
+    '<p class="muted" style="text-align:center">' + MATERIALS.size + ' materials loaded' +
       (lastCheck ? ' · checked ' + new Date(lastCheck).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + '</p>' +
     '<button class="btn secondary" id="checkUpd">Check for updates</button>';
   // Saved and re-checked on every keystroke, so the reminders come and go as the fields are filled in or cleared.
@@ -263,33 +260,44 @@ function startJob(type) {
   if (type === 'materials' && !S.tech.van) { toast('Enter your van # first'); $('techVan') && $('techVan').focus(); return; }
   setHeader(type === 'mac' ? 'New MAC job' : 'New materials job', 'Cancel', home);
   setBottom(null);
-  $('main').innerHTML = '<div class="card"><h2>Pick the job</h2>' +
-    '<input id="jobSearch" placeholder="Search job # or name" autocomplete="off">' +
-    '<div id="jobList"></div>' +
-    '<button class="btn secondary" id="notListed">Job isn\'t on the list</button></div>';
-  const draw = () => {
-    const q = norm($('jobSearch').value);
-    const list = JOBS.filter(j => !q || norm(j.num + ' ' + j.name).includes(q));
-    $('jobList').innerHTML = list.length ? list.map((j, i) => '<button class="listbtn" data-j="' + JOBS.indexOf(j) + '"><b>' + esc(j.num) + '</b> ' + esc(j.name) + '</button>').join('')
-      : '<p class="muted">No matching jobs. Ask the office to add it, or use "Job isn\'t on the list".</p>';
-    document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => create(type, JOBS[+b.dataset.j], true));
-  };
-  $('jobSearch').oninput = draw; draw();
-  $('notListed').onclick = () => modal(
-    '<h3>Job not on the list</h3><div class="muted">The office will be told this job wasn\'t on the list so they can check it.</div>' +
-    '<label>Job #</label><input id="njNum"><label>Job name</label><input id="njName">' +
+  const recent = recentJobs();
+  $('main').innerHTML = '<div class="card"><h2>Which job?</h2>' +
+    '<button class="btn big" id="scanJob">Scan job QR code<span class="sub" style="display:block;font-size:13px;font-weight:400;opacity:.85">From the job packet or the office</span></button>' +
+    '<button class="btn secondary" id="typeJob">Type the job # and name</button></div>' +
+    (recent.length ? '<div class="card"><h2>Recent jobs on this phone</h2>' + recent.map((j, i) => '<button class="listbtn" data-j="' + i + '"><b>' + esc(j.num) + '</b> ' + esc(j.name) + '</button>').join('') + '</div>' : '');
+  document.querySelectorAll('[data-j]').forEach(b => b.onclick = () => create(type, recent[+b.dataset.j], 'recent'));
+  $('scanJob').onclick = () => scan(code => { const j = parseJobCode(code); if (j) create(type, j, 'scanned'); }, {
+    want: 'job QR code', square: true,
+    accept: c => parseJobCode(c) ? true : findMaterial(String(c).trim()) ? 'a material sticker, not a job' : 'not a job QR code' });
+  $('typeJob').onclick = () => modal(
+    '<h3>Type the job</h3><div class="muted">No job QR code? Type it in. The office sees that it was typed, so they can double-check it.</div>' +
+    '<label>Job #</label><input id="njNum" autocomplete="off"><label>Job name</label><input id="njName" autocomplete="off">' +
     '<button class="btn" id="njOk">Start job</button><button class="btn secondary" id="njCancel">Cancel</button>',
     (bg, close) => {
       bg.querySelector('#njCancel').onclick = close;
       bg.querySelector('#njOk').onclick = () => {
         const num = bg.querySelector('#njNum').value.trim(), name = bg.querySelector('#njName').value.trim();
         if (!num || !name) { toast('Enter both the job # and name'); return; }
-        close(); create(type, { num, name }, false);
+        close(); create(type, { num, name }, 'typed');
       };
     });
 }
-function create(type, job, listed) {
-  const s = { id: 'S' + Date.now(), type, job: { num: job.num, name: job.name, listed }, date: today(), tech: S.tech.name, van: S.tech.van, lines: [], sent: false, room: '' };
+// Job QR codes (made on jobqr.html) hold "JOB|<job #>|<job name>".
+function parseJobCode(text) {
+  const m = /^\s*JOB\s*\|\s*([^|]+?)\s*\|\s*([^|]*?)\s*$/i.exec(String(text));
+  return m && m[1] ? { num: m[1], name: m[2] } : null;
+}
+// Jobs used on this phone, newest first, so a tech can start another job on the same project without scanning again.
+function recentJobs() {
+  const seen = new Set(), out = [];
+  S.sessions.slice().reverse().forEach(s =>   // jobs are always added at the end, so this is newest first
+    { const k = norm(s.job.num); if (!seen.has(k)) { seen.add(k); out.push({ num: s.job.num, name: s.job.name, entry: jobEntry(s) }); } });
+  return out.slice(0, 6);
+}
+function jobEntry(s) { return s.job.entry || (s.job.listed ? 'From list' : 'Typed'); }   // older jobs were picked from the old job list
+function create(type, job, entry) {
+  // Time first so ids sort by age; the random part keeps two jobs started in the same millisecond apart.
+  const s = { id: 'S' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), type, job: { num: job.num, name: job.name, entry: entry === 'recent' ? job.entry : entry === 'typed' ? 'Typed' : 'Scanned' }, date: today(), tech: S.tech.name, van: S.tech.van, lines: [], sent: false, room: '' };
   S.sessions.push(s); S.currentId = s.id; save(); session();
 }
 
@@ -301,7 +309,7 @@ function session() {
   $('main').innerHTML =
     (s.sent ? '<div class="banner amber">This job was already sent. Any change moves it back to "Not sent yet".</div>' : '') +
     (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
-    (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
+    (jobEntry(s) === 'Typed' ? '<div class="banner amber">Job # was typed in. Double-check it before sending.</div>' : '') +
     '<div class="card"><h2>Materials (' + total + ')</h2>' +
     (total ? '<div>' + s.lines.slice().reverse().map(l => {
       const i = s.lines.indexOf(l);
@@ -313,7 +321,7 @@ function session() {
     '<button class="btn secondary" id="manual">Type an item # (sticker won\'t scan)</button>' +
     '<button class="btn" id="send" ' + (total ? '' : 'disabled') + '>Finish &amp; send to office</button>' +
     '<button class="btn danger" id="del">Delete this job</button>';
-  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code), { want: 'material sticker', square: true, accept: (c, f) => findMaterial(String(c).trim().replace(/\s+/g, ' ')) ? true : looksLikeProductCode(c, f) ? 'product barcode, not on the material sheet' : 'not on the material sheet' }));
+  setBottom('<button class="btn big" id="scanBtn">Scan</button>', () => $('scanBtn').onclick = () => scan(code => materialCode(code), { want: 'material sticker', square: true, accept: (c, f) => findMaterial(String(c).trim().replace(/\s+/g, ' ')) ? true : parseJobCode(c) ? 'job QR code, not a material' : looksLikeProductCode(c, f) ? 'product barcode, not on the material sheet' : 'not on the material sheet' }));
   document.querySelectorAll('[data-l]').forEach(d => d.onclick = () => editLine(+d.dataset.l));
   $('manual').onclick = manualItem;
   $('send').onclick = sendJob;
@@ -478,7 +486,7 @@ function macSession(s) {
   $('main').innerHTML =
     (s.sent ? '<div class="banner amber">This job was already sent. Any change moves it back to "Not sent yet".</div>' : '') +
     (s.resend ? '<div class="banner amber">Changed since it was sent. Send it to the office again.</div>' : '') +
-    (!s.job.listed ? '<div class="banner amber">Job not on the office list.</div>' : '') +
+    (jobEntry(s) === 'Typed' ? '<div class="banner amber">Job # was typed in. Double-check it before sending.</div>' : '') +
     '<div class="card"><h2>Next device</h2>' +
     '<label>Location</label><input id="room" value="' + esc(s.room || '') + '" placeholder="e.g. Rack, Projector, Near instructors desk">' +
     '<label>Device type</label><select id="devType"><option value="">Other (type the name below)</option>' +
@@ -682,14 +690,14 @@ function scanPhoto(onCode) {
 // Rows for the export. MAC columns A-E match the IP schedule's Devices sheet (Device name, Location,
 // Manufacturer, Model, MAC address), so they paste straight in; Manufacturer is left blank for the office.
 function exportTable(s) {
-  const listed = s.job.listed ? 'Yes' : 'No';
+  const entry = jobEntry(s);
   if (s.type === 'mac') return {
-    head: ['Device name', 'Location', 'Manufacturer', 'Model', 'MAC address', 'Serial Number', 'Check', 'Scanned Value', 'Job Number', 'Job Name', 'Date', 'Technician', 'Job On List'],
-    rows: s.lines.map(l => [l.device, l.room, '', l.model || '', l.mac, l.serial || '', l.unverified ? 'CHECK' : '', l.raw, s.job.num, s.job.name, s.date, s.tech, listed]),
+    head: ['Device name', 'Location', 'Manufacturer', 'Model', 'MAC address', 'Serial Number', 'Check', 'Scanned Value', 'Job Number', 'Job Name', 'Date', 'Technician', 'Job Entry'],
+    rows: s.lines.map(l => [l.device, l.room, '', l.model || '', l.mac, l.serial || '', l.unverified ? 'CHECK' : '', l.raw, s.job.num, s.job.name, s.date, s.tech, entry]),
   };
   return {
-    head: ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job On List'],
-    rows: s.lines.map(l => [Math.round(l.qty * 1000) / 1000, l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, listed]),
+    head: ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job Entry'],
+    rows: s.lines.map(l => [Math.round(l.qty * 1000) / 1000, l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, entry]),
   };
 }
 function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
@@ -823,7 +831,7 @@ async function deleteJob() {
 function prune() { const cutoff = Date.now() - 30 * 864e5; S.sessions = S.sessions.filter(s => !s.sent || (s.sentAt || 0) > cutoff); }
 
 // ---------- start ----------
-window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, needsDetails, editMacLine, checkForUpdates, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
+window.JobScanner = { get state() { return S; }, materialCode, macCode, normalizeMac, buildCSV, buildXLSX, exportTable, fileName, home, validEmail, rememberEmail, defaultEmail, session, loadData, findMaterial, parseQty, looksLikeProductCode, changed, applyQty, lineFor, startJob, nextDeviceName, parseJobCode, recentJobs, create, needsDetails, editMacLine, checkForUpdates, allMacs, MAC_ACCEPT, get devices() { return DEVICES; } };
 // Ask the phone to keep saved jobs even when it is short on space.
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -844,7 +852,7 @@ async function checkForUpdates(byHand) {
   if (checking) return; checking = true;
   try {
     if (byHand) toast('Checking for updates…');
-    const before = JSON.stringify([JOBS, [...MATERIALS.keys()], DEVICES, CONFIG]);
+    const before = JSON.stringify([[...MATERIALS.values()], DEVICES, CONFIG]);
     if (await newerAppCode()) {
       const busy = !!document.querySelector('.modal-bg, .scanner');
       // Everything is saved on the phone, so reloading loses nothing; just don't pull the screen out from under a dialog.
@@ -852,10 +860,10 @@ async function checkForUpdates(byHand) {
     }
     await loadData();
     lastCheck = Date.now();
-    const changedData = JSON.stringify([JOBS, [...MATERIALS.keys()], DEVICES, CONFIG]) !== before;
+    const changedData = JSON.stringify([[...MATERIALS.values()], DEVICES, CONFIG]) !== before;
     if (!cur() && !document.querySelector('.modal-bg, .scanner') && document.getElementById('checkUpd')) home();
-    if (byHand) toast(changedData ? 'Job and material lists updated' : 'Everything is up to date');
-    else if (changedData) toast('Job and material lists updated');
+    if (byHand) toast(changedData ? 'Material and device lists updated' : 'Everything is up to date');
+    else if (changedData) toast('Material and device lists updated');
   } finally { checking = false; }
 }
 document.addEventListener('visibilitychange', () => {

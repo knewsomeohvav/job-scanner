@@ -1,10 +1,10 @@
 // Job Scanner service worker: lets the app open and scan with no signal.
 // App files are fetched network-first, so updates arrive on their own. Bump VERSION when this file
 // or the list below changes, so phones install a fresh saved copy and clear the old one.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'jobscanner-' + VERSION;
 const LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
-const SHELL = ['./', './index.html', './manifest.json', './icon.png', './config.json', './materials.csv', './jobs.csv', './devices.csv'];
+const SHELL = ['./', './index.html', './manifest.json', './icon.png', './config.json', './materials.csv', './devices.csv'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {
