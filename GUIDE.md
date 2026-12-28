@@ -35,7 +35,7 @@ When they're done, the app builds an Excel file and the tech emails it from the 
 3. **Pick the job.** Either:
    - **Scan job QR code** from the job packet or a label,
    - tap a **recent job** already used on this phone, or
-   - **type** the job # and name. The Excel file marks it "Typed" so the office can double-check it.
+   - **type** the job # and name. Double-check it, since the file goes to the office under that job # and name.
 4. **Scan.**
    - **Materials:** scan a sticker and enter the quantity. For returns, tick **Return to stock**; it goes on its own line. Scanning the same item again asks **Update quantity**, then **Add** or **Remove**. If a sticker won't scan, use **Type an item #**.
    - **MACs:** scan the MAC. Fill in **Location**, **Device type** (the name fills in automatically: DEC-01, DEC-02, ...), and optionally **Model** and **Serial**. In the warehouse you can scan MACs with no location or name; they're tagged **Needs details** until someone fills them in by tapping the MAC.
@@ -146,7 +146,7 @@ rm /mnt/c/Users/knewsome/Downloads/materials*.csv
 
 **Material stickers and item numbers**
 - **Changing an item # on the Material Sheet breaks the old stickers for it.** The sticker's QR code holds the old number, so the app shows **Not on sheet** when it's scanned. Reprint that item's stickers after the update.
-- **Removing an item from the Material Sheet** has the same effect on its existing stickers. The tech can still save it, but it's flagged in the Excel file (**On Material Sheet = No**).
+- **Removing an item from the Material Sheet** has the same effect on its existing stickers. The tech can still save it, and the app warns them, but the Excel file doesn't mark it.
 - **Keep the Material Sheet's layout.** Tell the office person: keep the heading row, keep category rows with no item #, and keep the "Additional items used that are not listed above" section at the bottom. The converter warns about duplicate item numbers and missing descriptions, so read its warnings before downloading.
 
 **Jobs on the phone**
@@ -162,6 +162,7 @@ rm /mnt/c/Users/knewsome/Downloads/materials*.csv
 **Email and records**
 - **Email:** techs type the recipient each time, and the phone remembers recent addresses. To suggest a default address on new phones, set `sendToEmail` in `config.json` (it still has the placeholder `materials@yourcompany.com`).
 - **Saving emailed jobs to OneDrive:** the Power Automate flow in `SETUP.md` (section 6) isn't set up yet. Once it is, techs sending to anyone else should **Cc** the watched mailbox.
+- **Materials files** are laid out like the Material Sheet and print on letter paper, one page wide. The job details are at the top, and anything returned is listed under **RETURN TO STOCK** at the bottom.
 - **MAC files** paste straight into the IP schedule's **Devices** sheet: copy columns **A–E** only. Columns F onward in the schedule are formulas, and the extra columns in the Excel file are for reference.
 
 **Files in the project folder**

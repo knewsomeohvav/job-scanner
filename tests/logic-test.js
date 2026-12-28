@@ -87,7 +87,17 @@ vm.runInContext(code, ctx);
   J.applyQty(job, 'COM 3400', meta, true, 'rm', 1);
   assert.strictEqual(J.lineFor(job, 'COM 3400', true).qty === 0 && J.lineFor(job, 'COM 3400', true).ret, true, 'return line at 0 stays a return line');
   const csv = J.buildCSV(Object.assign(job, { type: 'materials', job: { num: '1', name: 'x', entry: 'Scanned' }, date: 'd', tech: 't', van: 'v' }));
-  assert.ok(/\r\n0,COM 3400,Return to stock,/.test(csv), 'return line keeps its CSV label');
+  assert.ok(/\r\nRETURN TO STOCK,,,\r\n0,COM 3400,/.test(csv), 'returns are listed under their own heading');
+  // materials file: job details once at the top, four columns, returns last as plain amounts
+  const form = { type: 'materials', job: { num: '26-5856', name: 'Hayes & Hall', entry: 'Typed' }, date: '2026-12-28', tech: 'Pat', van: '12', lines: [
+    { item: 'A', desc: 'Back', mfr: 'M', qty: -2, ret: true, known: true }, { item: 'B', desc: 'Used', mfr: 'M', qty: 2.5, known: false }] };
+  assert.strictEqual(J.buildCSV(form).replace('\uFEFF', '').replace(/^[^\r]*Material Sheet,,,\r\n/, ''),
+    'Date: 12/28/2026,,Job #: 26-5856,Van #: 12\r\nEmployee: Pat,,Job Name: Hayes & Hall,\r\n,,,\r\nQty,Item #,Item Description,Manufacturer\r\n2.5,B,Used,M\r\nRETURN TO STOCK,,,\r\n2,A,Back,M\r\n', 'materials layout');
+  const formX = Buffer.from(J.buildXLSX(form)).toString('utf8');
+  assert.ok(/<c r="A6" s="6"><v>2\.5<\/v>/.test(formX), 'quantity is a number in the left-aligned style');
+  assert.ok(/<c r="B6" s="8"/.test(formX) && /<c r="C6" s="6"/.test(formX) && /<c r="D6" s="8"/.test(formX), 'item # and manufacturer are bold, description is not');
+  assert.deepStrictEqual([...formX.matchAll(/<col [^>]*width="([\d.]+)"/g)].map(m => +m[1]), [9, 25, 64.15, 13.23], 'column widths');
+  assert.ok(/fitToWidth="1" fitToHeight="0"/.test(formX) && formX.includes('Print_Titles'), 'prints one page wide with repeating headings');
   const sentJob = { sent: true, lines: [] }; J.applyQty(sentJob, 'A', meta, false, 'add', 1);
   assert.strictEqual(sentJob.sent, false, 'update marks a sent job unsent');
   // name / van reminders follow the fields as they're typed in or cleared
@@ -160,7 +170,7 @@ vm.runInContext(code, ctx);
   const sj = J.state.sessions[J.state.sessions.length - 1];
   assert.strictEqual(sj.job.entry, 'Scanned');
   assert.ok(!els.main.innerHTML.includes('typed in'), 'no warning for a scanned job');
-  assert.ok(J.buildCSV(sj).split('\r\n')[0].endsWith(',Job Entry'), 'export column');
+  assert.ok(!/Job Entry|On Material Sheet/.test(J.buildCSV(sj)), 'materials file has no Job Entry or On Material Sheet column');
   J.create('mac', { num: 'T-1', name: 'Typed job' }, 'typed');
   assert.ok(els.main.innerHTML.includes('typed in'), 'typed job is flagged');
   const rj = J.recentJobs();

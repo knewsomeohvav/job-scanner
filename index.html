@@ -271,7 +271,7 @@ function startJob(type) {
     want: 'job QR code', square: true,
     accept: c => parseJobCode(c) ? true : findMaterial(String(c).trim()) ? 'a material sticker, not a job' : 'not a job QR code' });
   $('typeJob').onclick = () => modal(
-    '<h3>Type the job</h3><div class="muted">No job QR code? Type it in. The office sees that it was typed, so they can double-check it.</div>' +
+    '<h3>Type the job</h3><div class="muted">No job QR code? Type it in, and double-check it, since the file goes to the office under this job # and name.</div>' +
     '<label>Job #</label><input id="njNum" autocomplete="off"><label>Job name</label><input id="njName" autocomplete="off">' +
     '<button class="btn" id="njOk">Start job</button><button class="btn secondary" id="njCancel">Cancel</button>',
     (bg, close) => {
@@ -691,20 +691,29 @@ function scanPhoto(onCode) {
 // Rows for the export. MAC columns A-E match the IP schedule's Devices sheet (Device name, Location,
 // Manufacturer, Model, MAC address), so they paste straight in; Manufacturer is left blank for the office.
 function exportTable(s) {
-  const entry = jobEntry(s);
-  if (s.type === 'mac') return {
-    head: ['Device name', 'Location', 'Manufacturer', 'Model', 'MAC address', 'Serial Number', 'Check', 'Scanned Value', 'Job Number', 'Job Name', 'Date', 'Technician', 'Job Entry'],
-    rows: s.lines.map(l => [l.device, l.room, '', l.model || '', l.mac, l.serial || '', l.unverified ? 'CHECK' : '', l.raw, s.job.num, s.job.name, s.date, s.tech, entry]),
-  };
   return {
-    head: ['Qty', 'Item #', 'Return to Stock', 'Description', 'Manufacturer', 'On Material Sheet', 'Job Number', 'Job Name', 'Date', 'Technician', 'Van', 'Job Entry'],
-    rows: s.lines.map(l => [Math.round(l.qty * 1000) / 1000, l.item, isRet(l) ? 'Return to stock' : '', l.desc, l.mfr, l.known ? 'Yes' : 'No', s.job.num, s.job.name, s.date, s.tech, s.van, entry]),
+    head: ['Device name', 'Location', 'Manufacturer', 'Model', 'MAC address', 'Serial Number', 'Check', 'Scanned Value', 'Job Number', 'Job Name', 'Date', 'Technician', 'Job Entry'],
+    rows: s.lines.map(l => [l.device, l.room, '', l.model || '', l.mac, l.serial || '', l.unverified ? 'CHECK' : '', l.raw, s.job.num, s.job.name, s.date, s.tech, jobEntry(s)]),
   };
+}
+// Materials are printed and filed with the job, so they're laid out like the office Material Sheet: job details once
+// at the top, four columns, and returns in their own section at the bottom (as plain amounts, since the heading says so).
+function materialsForm(s) {
+  const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s.date), date = d ? +d[2] + '/' + +d[3] + '/' + d[1] : s.date;
+  const line = l => ({ kind: 'item', cells: [Math.abs(Math.round(l.qty * 1000) / 1000), l.item, l.desc, l.mfr] });
+  const used = s.lines.filter(l => !isRet(l)), returned = s.lines.filter(isRet);
+  return [
+    { kind: 'title', cells: [(CONFIG.companyName ? CONFIG.companyName + ' ' : '') + 'Material Sheet', '', '', ''] },
+    { kind: 'info', cells: ['Date: ' + date, '', 'Job #: ' + s.job.num, 'Van #: ' + (s.van || '')] },
+    { kind: 'info', cells: ['Employee: ' + s.tech, '', 'Job Name: ' + s.job.name, ''] },
+    { kind: 'blank', cells: ['', '', '', ''] },
+    { kind: 'head', cells: ['Qty', 'Item #', 'Item Description', 'Manufacturer'] },
+  ].concat(used.map(line), returned.length ? [{ kind: 'section', cells: ['RETURN TO STOCK', '', '', ''] }] : [], returned.map(line));
 }
 function csvCell(v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function buildCSV(s) {
-  const { head, rows } = exportTable(s);
-  return '\uFEFF' + [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const mac = s.type === 'mac' && exportTable(s);
+  return '\uFEFF' + (mac ? [mac.head].concat(mac.rows) : materialsForm(s).map(r => r.cells)).map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
 // ---- Excel (.xlsx) export: a minimal workbook with sized columns, a bold frozen header row and filters ----
@@ -733,6 +742,46 @@ function sheetXML(head, rows) {
     '<sheetData>' + all.map((row, r) => '<row r="' + (r + 1) + '">' + row.map((v, c) => cell(v, r, c, r === 0)).join('') + '</row>').join('') + '</sheetData>' +
     '<autoFilter ref="A1:' + last + '"/></worksheet>';
 }
+// The materials sheet: letter portrait, one page wide, headings repeated on every page. Styles are the s="3".."8" entries in styles.xml.
+// Same total width as the Full List tab of the office Material Sheet (6.69, 21, 70.46, 13.23), with some of the
+// description's room given to Qty and Item # so long amounts and bold item numbers fit on one line.
+const FORM_WIDTHS = [9, 25, 64.15, 13.23], FORM_HEAD_ROW = 5;
+// How many printed lines a value needs in a column this wide. Spreadsheet apps on phones don't always size wrapped rows themselves.
+function linesNeeded(text, width) {
+  let n = 1, used = 0;
+  String(text == null ? '' : text).split(/\s+/).forEach(w => {
+    if (used && used + 1 + w.length > width) { n++; used = 0; }
+    used += (used ? 1 : 0) + w.length;
+    while (used > width) { n++; used -= width; }
+  });
+  return n;
+}
+function materialsXML(s) {
+  const rows = materialsForm(s), STYLE = { title: 3, info: 4, head: 5, item: 6, section: 7 }, merges = [];
+  const data = rows.map((row, i) => {
+    const r = i + 1, widths = FORM_WIDTHS.slice();
+    if (row.kind === 'title' || row.kind === 'section') { merges.push('A' + r + ':D' + r); widths[0] = 111; }
+    if (row.kind === 'info') { merges.push('A' + r + ':B' + r); widths[0] = 34; if (row.cells[3] === '') { merges.push('C' + r + ':D' + r); widths[2] = 77; } }
+    const lines = Math.max(...row.cells.map((v, c) => linesNeeded(v, widths[c] - (c < 2 ? 2 : 0))));
+    const ht = row.kind === 'title' ? 24 : row.kind === 'section' ? 26 : lines * 15 + 3;
+    const cells = row.kind === 'blank' ? '' : row.cells.map((v, c) => {
+      const at = '<c r="' + colName(c) + r + '" s="' + (row.kind === 'item' && (c === 1 || c === 3) ? 8 : STYLE[row.kind]) + '"';   // item # and manufacturer are bold
+      if (typeof v === 'number' && isFinite(v)) return at + '><v>' + v + '</v></c>';
+      return v == null || v === '' ? at + '/>' : at + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+    }).join('');
+    return '<row r="' + r + '" ht="' + ht + '" customHeight="1">' + cells + '</row>';
+  }).join('');
+  const footer = '&LJob ' + String(s.job.num).replace(/&/g, '&&') + '&RPage &P of &N';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:D' + rows.length + '"/>' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + FORM_HEAD_ROW + '" topLeftCell="A' + (FORM_HEAD_ROW + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<cols>' + FORM_WIDTHS.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
+    '<sheetData>' + data + '</sheetData>' +
+    '<mergeCells count="' + merges.length + '">' + merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>' +
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/>' +
+    '<pageSetup paperSize="1" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+    '<headerFooter><oddFooter>' + xmlEsc(footer) + '</oddFooter></headerFooter></worksheet>';
+}
 const CRC_TABLE = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t.push(c >>> 0); } return t; })();
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 // Uncompressed zip: small files, so no compression library is needed.
@@ -752,16 +801,19 @@ function zip(files) {
   return cat(parts.concat([cd, cat([le(0x06054b50, 4), le(0, 2), le(0, 2), le(files.length, 2), le(files.length, 2), le(cd.length, 4), le(offset, 4), le(0, 2)])]));
 }
 function buildXLSX(s) {
-  const { head, rows } = exportTable(s);
-  const sheet = (s.type === 'mac' ? 'MAC addresses' : 'Materials');
+  const mac = s.type === 'mac' && exportTable(s);
+  const sheet = mac ? 'MAC addresses' : 'Materials';
+  const names = mac
+    ? '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'' + sheet + '\'!$A$1:$' + colName(mac.head.length - 1) + '$' + (mac.rows.length + 1) + '</definedName>'
+    : '<definedName name="_xlnm.Print_Titles" localSheetId="0">\'' + sheet + '\'!$' + FORM_HEAD_ROW + ':$' + FORM_HEAD_ROW + '</definedName>';
   const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   return zip([
     { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + sheet + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'' + sheet + '\'!$A$1:$' + colName(head.length - 1) + '$' + (rows.length + 1) + '</definedName></definedNames></workbook>' },
+    { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + sheet + '" sheetId="1" r:id="rId1"/></sheets><definedNames>' + names + '</definedNames></workbook>' },
     { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
-    { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
-    { name: 'xl/worksheets/sheet1.xml', data: sheetXML(head, rows) },
+    { name: 'xl/styles.xml', data: X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="medium"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="bottom" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="bottom"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    { name: 'xl/worksheets/sheet1.xml', data: mac ? sheetXML(mac.head, mac.rows) : materialsXML(s) },
   ]);
 }
 function fileName(s, ext) {

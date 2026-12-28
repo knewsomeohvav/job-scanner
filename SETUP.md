@@ -53,7 +53,7 @@ There's no job list to keep up to date. For each new job, open **https://USERNAM
 - **Full page**, with a large code for the job packet, or
 - **Avery 5160 labels**, any number of copies, from any position on a part-used sheet, for boxes, folders or the van.
 
-Techs tap **Scan job QR code** when starting a job. Jobs already used on a phone show under **Recent jobs**, so the next job on the same project is one tap. If there's no code to hand, techs can type the job # and name; the sent file's **Job Entry** column then says **Typed**, so the office knows to double-check it.
+Techs tap **Scan job QR code** when starting a job. Jobs already used on a phone show under **Recent jobs**, so the next job on the same project is one tap. If there's no code to hand, techs can type the job # and name. The app reminds them to double-check it before sending. (MAC files also show **Typed** in the **Job Entry** column.)
 
 The code holds `JOB|<job #>|<job name>`. Scan a new code once with the app before handing it out.
 
