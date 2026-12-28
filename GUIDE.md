@@ -45,6 +45,7 @@ When they're done, the app builds an Excel file and the tech emails it from the 
 - **It works with no signal.** Jobs are saved on the phone as they go, even if the app is closed. If there's no signal when sending, the email waits in the Outbox.
 - **"Mark as sent" is the tech's word for it.** The app can't see whether the email actually left, so check the Outbox if signal was poor.
 - **Unsent jobs stay** under **Not sent yet** until they're sent or deleted. Editing a sent job moves it back there, tagged "Changed since sent".
+- **Aim first, then press Scan.** The camera ignores every code until the **Scan** button under the picture is pressed. Each press looks for up to 3 seconds. If it finds nothing, hold steady and press it again.
 - **Busy labels:** the scanner ignores barcodes that can't be what it's looking for and shows "Skipped..." with a **Use it** button in case it guessed wrong. If a code has several MACs (like Sony boxes), it asks which one to use.
 - **Camera trouble:** **Take a photo instead** reads a still photo.
 - **Updates:** the app checks for updates whenever it's opened or comes back on screen with signal. **Check for updates** on the home screen does it straight away.
