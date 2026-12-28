@@ -40,7 +40,7 @@ The phone can't fill in the email's **To** line itself when a file is attached. 
 ## 4. Day-to-day for techs
 
 1. Open the app → **Materials used** (or **MAC addresses**) → **Scan job QR code** (or tap a recent job, or type the job # and name).
-2. **Scan** → fit the code in the box → press **Scan** under the picture → enter quantity → Save. Turn on **Return to stock** (or type a minus) for returns.
+2. **Scan** → fit the code in the box → press and hold **Hold to scan** under the picture until it reads → enter quantity → Save. Turn on **Return to stock** (or type a minus) for returns.
 3. Scanning something already on the job asks **Update quantity**, then **Add** or **Remove**.
 4. Sticker won't scan? **Type an item #** and pick it from the list.
 5. When finished: **Finish & send to office** → choose **Mail** → send to the address shown → tap **Yes, mark as sent**.

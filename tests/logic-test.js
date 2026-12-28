@@ -3,7 +3,7 @@ const dir = process.argv[2];
 const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
 const code = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
 new vm.Script(fs.readFileSync(path.join(dir, 'sw.js'), 'utf8'));   // sw.js parses
-const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, value: '', appendChild() {}, querySelectorAll: () => [], querySelector: () => el(), focus() {}, remove() {}, dataset: {} });
+const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, value: '', appendChild() {}, querySelectorAll: () => [], querySelector: () => el(), focus() {}, remove() {}, dataset: {}, classList: { add() {}, remove() {} } });
 const els = {};
 let slow = false;
 const store = {};
@@ -157,26 +157,27 @@ vm.runInContext(code, ctx);
   Object.assign(wh.lines[0], { room: 'Rack', device: 'DEC-01' });
   assert.ok(!J.needsDetails(wh.lines[0]));
   J.state.sessions = J.state.sessions.filter(x => x !== wh); J.state.currentId = null; J.home();
-  // the camera reads nothing until Scan is pressed, and each press only looks for a few seconds
+  // the camera reads nothing except while Scan is held down
   { let onRead, camReady; const got = [], wait = ms => new Promise(r => setTimeout(r, ms));
-    ctx.clearTimeout = clearTimeout; ctx.Html5QrcodeSupportedFormats = {};
+    ctx.Html5QrcodeSupportedFormats = {};
     ctx.Html5Qrcode = class { start(c, o, ok) { onRead = ok; return new Promise(r => { camReady = r; }); } async stop() {} clear() {} };
     const go = ctx.document.getElementById('scanGo'), msg = ctx.document.getElementById('scanMsg'), skip = ctx.document.getElementById('scanSkip');
     const open = async () => { J.scan(c => got.push(c), { want: 'sticker', accept: c => c.startsWith('OK') ? true : 'wrong kind' }); camReady(); await wait(5); };
     await open();
-    assert.strictEqual(go.textContent, 'Scan', 'button ready once the camera is on');
+    const down = () => go.onpointerdown({ preventDefault() {}, pointerId: 1 }), up = () => go.onpointerup();
+    assert.strictEqual(go.textContent, 'Hold to scan', 'button ready once the camera is on');
     onRead('OK-early'); await wait(5);
-    assert.deepStrictEqual(got, [], 'code in view is ignored before Scan is pressed');
-    go.onclick(); assert.strictEqual(go.disabled, true);
-    onRead('BAD'); await wait(5);
+    assert.deepStrictEqual(got, [], 'code in view is ignored before Scan is held');
+    down(); onRead('BAD'); await wait(5);
     assert.deepStrictEqual(got, [], 'wrong kind of code still skipped'); assert.strictEqual(skip.hidden, false);
     onRead('OK-1'); onRead('OK-2'); await wait(5);
-    assert.deepStrictEqual(got, ['OK-1'], 'one press gives one code');
-    await open(); go.onclick(); await wait(3100);
-    assert.ok(msg.textContent.includes('No code found'), 'says so when nothing was found');
+    assert.deepStrictEqual(got, ['OK-1'], 'one hold gives one code'); up();
+    await open(); down(); up();
+    assert.ok(msg.textContent.includes('No code found'), 'says so when released without a code');
     onRead('OK-late'); await wait(5);
-    assert.deepStrictEqual(got, ['OK-1'], 'stops looking after the time is up');
-    go.onclick(); onRead('BAD2'); ctx.document.getElementById('scanUse').onclick(); await wait(5);
+    assert.deepStrictEqual(got, ['OK-1'], 'stops reading as soon as the button is released');
+    down(); onRead('BAD2'); up(); assert.strictEqual(skip.hidden, false, 'Use it stays after letting go');
+    ctx.document.getElementById('scanUse').onclick(); await wait(5);
     assert.deepStrictEqual(got, ['OK-1', 'BAD2'], 'Use it still takes a skipped code');
   }
   assert.ok(/#reader \{ flex:none/.test(html), 'scanner area sized to the camera picture');

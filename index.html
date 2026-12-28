@@ -64,7 +64,8 @@
   /* On a short screen the camera picture is trimmed evenly top and bottom, so the scan box stays centred and the buttons stay on screen. */
   .scanner .view { flex:1; min-height:0; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
   .scanner .shoot { flex:none; padding:12px 16px 0; background:#000; }
-  .scanner .shoot .btn { margin:0; }
+  .scanner .shoot .btn { margin:0; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .scanner .shoot .btn.held { background:#12b76a; }
   .scanner .msg { min-height:20px; margin-top:4px; font-size:14px; color:#fdb022; }
   .scanner .bar { padding:14px 16px calc(14px + env(safe-area-inset-bottom)); display:flex; gap:10px; background:#000; }
   .scanner .skipped { margin-top:8px; display:flex; gap:10px; align-items:center; justify-content:center; font-size:14px; color:#fdb022; }
@@ -632,12 +633,11 @@ const SCAN_FORMATS = () => { const F = Html5QrcodeSupportedFormats; return [F.CO
 // opts.want: what's being scanned, for the hint (e.g. "MAC address").
 // opts.accept(text, fmt): true to take the code, or a short reason to skip it and keep scanning. Labels often
 // have several barcodes side by side, so codes that can't be what's wanted are passed over, with a "Use it" button.
-const SCAN_MS = 3000;   // how long one press of Scan looks for a code
 function scan(onCode, opts) {
   opts = opts || {};
   if (typeof Html5Qrcode === 'undefined') { toast('Scanner did not load. Open the app once with internet, then try again.'); return; }
   const wrap = document.createElement('div'); wrap.className = 'scanner';
-  wrap.innerHTML = '<div class="hint"><span id="scanHint">Fit only the ' + esc(opts.want || 'barcode') + ' inside the box, then press <b>Scan</b></span><div id="scanMsg" class="msg"></div>' +
+  wrap.innerHTML = '<div class="hint"><span id="scanHint">Fit only the ' + esc(opts.want || 'barcode') + ' inside the box, then hold <b>Scan</b></span><div id="scanMsg" class="msg"></div>' +
     '<div id="scanSkip" class="skipped" hidden><span id="scanSkipText"></span><button id="scanUse">Use it</button></div></div><div class="view"><div id="reader"></div></div>' +
     '<div class="shoot"><button class="btn big" id="scanGo" disabled>Starting camera…</button></div>' +
     '<div class="bar"><button class="btn secondary" id="scanPhoto" style="margin:0">Take a photo instead</button><button class="btn secondary" id="scanCancel" style="margin:0">Cancel</button></div>';
@@ -649,16 +649,24 @@ function scan(onCode, opts) {
   const stop = async () => { wrap.style.display = 'none'; try { await starting; } catch (e) {} try { await qr.stop(); } catch (e) {} try { qr.clear(); } catch (e) {} wrap.remove(); };
   $('scanCancel').onclick = () => { done = true; stop(); };
   let skipped = null;
-  // The camera runs all the time so the tech can aim, but codes are ignored until Scan is pressed. Each press looks for
-  // a code for SCAN_MS, then stops looking, so nothing is picked up while moving between labels.
-  let looking = false, timer = null;
-  const idle = msg => { looking = false; clearTimeout(timer); $('scanGo').disabled = false; $('scanGo').textContent = 'Scan'; $('scanMsg').textContent = msg || ''; };
-  $('scanGo').onclick = () => {
-    if (done || looking) return;
+  // The camera runs all the time so the tech can aim, but codes are only read while the Scan button is held down.
+  let looking = false;
+  const go = $('scanGo');
+  const press = e => {
+    if (e) { e.preventDefault(); try { go.setPointerCapture(e.pointerId); } catch (x) {} }   // keeps the hold if the finger slides off
+    if (done || looking || go.disabled) return;
     looking = true; skipped = null; $('scanSkip').hidden = true; $('scanMsg').textContent = '';
-    $('scanGo').disabled = true; $('scanGo').textContent = 'Scanning…';
-    timer = setTimeout(() => { if (!done) idle(skipped ? '' : 'No code found. Hold steady and press Scan again.'); }, SCAN_MS);
+    go.textContent = 'Scanning…'; go.classList.add('held');
   };
+  const release = () => {
+    if (!looking) return;
+    looking = false; go.classList.remove('held');
+    if (done) return;
+    go.textContent = 'Hold to scan';
+    if (!skipped) $('scanMsg').textContent = 'No code found. Keep holding until it reads the code.';
+  };
+  go.onpointerdown = press; go.onpointerup = release; go.onpointercancel = release; go.onlostpointercapture = release;
+  go.oncontextmenu = e => e.preventDefault();   // a long press would otherwise open the phone's menu
   $('scanUse').onclick = () => { if (!skipped || done) return; done = true; beep(); const k = skipped; stop().then(() => onCode(k.text, k.fmt)); };
   // Fallback: the phone's camera app takes a still photo, which is then read for a barcode.
   // Open the photo picker straight from the tap (iPhone ignores it otherwise), then turn off the live camera.
@@ -681,12 +689,12 @@ function scan(onCode, opts) {
         }
         return;
       }
-      done = true; clearTimeout(timer); beep();
+      done = true; beep();
       stop().then(() => onCode(text, fmt));
     },
     () => {}
   );
-  starting.then(() => { if (!done) idle(); }, () => {});
+  starting.then(() => { if (!done) { go.disabled = false; go.textContent = 'Hold to scan'; } }, () => {});
   starting.catch(err => { const cancelled = done; done = true; stop(); if (!cancelled) toast('Camera not available: allow camera access for this site.'); });
 }
 
